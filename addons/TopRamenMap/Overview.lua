@@ -132,8 +132,56 @@ end
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
+-- Turning: the map can be shown turned in 90-degree steps (rot 0..3,
+-- clockwise) to match how the dungeon sits on the minimap. Data stays in
+-- the map's own coordinates; only drawing and clicks are turned.
+local rot = 0
+
+-- map spot (x, y) -> spot on the turned picture (u, v), all 0..1
+local function Turn(x, y)
+  if rot == 1 then return 1 - y, x
+  elseif rot == 2 then return 1 - x, 1 - y
+  elseif rot == 3 then return y, 1 - x end
+  return x, y
+end
+local function Unturn(u, v)
+  if rot == 1 then return v, 1 - u
+  elseif rot == 2 then return 1 - u, 1 - v
+  elseif rot == 3 then return 1 - v, u end
+  return u, v
+end
+
+-- a map spot as an offset from the picture's top-left corner
 local function ToArt(x, y)
-  return x * art:GetWidth(), -y * art:GetHeight()
+  local u, v = Turn(x, y)
+  return u * art:GetWidth(), -v * art:GetHeight()
+end
+
+-- how many pixels the map's own width covers (it runs up/down when turned)
+local function MapWidthPx()
+  return (rot % 2 == 1) and art:GetHeight() or art:GetWidth()
+end
+
+-- Lay texture t over the map rectangle x0..x1, y0..y1 (map coordinates),
+-- showing the part s0..s1, t0..t1 of its image, turned along with the map.
+local function PlaceRect(t, x0, y0, x1, y1, s0, t0, s1, t1)
+  local w, h = art:GetSize()
+  local ax, ay = Turn(x0, y0)
+  local bx, by = Turn(x1, y1)
+  local u0, u1 = math.min(ax, bx), math.max(ax, bx)
+  local v0, v1 = math.min(ay, by), math.max(ay, by)
+  t:ClearAllPoints()
+  t:SetPoint("TOPLEFT", art, "TOPLEFT", u0 * w, -v0 * h)
+  t:SetSize(math.max(1, (u1 - u0) * w), math.max(1, (v1 - v0) * h))
+  local function tc(u, v)
+    local x, y = Unturn(u, v)
+    return s0 + (x - x0) / (x1 - x0) * (s1 - s0), t0 + (y - y0) / (y1 - y0) * (t1 - t0)
+  end
+  local ulx, uly = tc(u0, v0)
+  local llx, lly = tc(u0, v1)
+  local urx, ury = tc(u1, v0)
+  local lrx, lry = tc(u1, v1)
+  t:SetTexCoord(ulx, uly, llx, lly, urx, ury, lrx, lry)
 end
 
 local function DrawDots()
@@ -321,27 +369,21 @@ local TILE_W, TILE_H = 256 / 1002, 256 / 668
 local function PlaceArt()
   local f = data and data.floors[viewFloor]
   if not f then return end
-  local w, h = art:GetSize()
   if f.tiles then
     for i = 1, 12 do
-      local t = tileTex[i]
       local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
       -- the last column and row run past the map's edge: trim them
-      local u = (col == 3) and ((1002 - 768) / 256) or 1
-      local v = (row == 2) and ((668 - 512) / 256) or 1
-      t:ClearAllPoints()
-      t:SetSize(TILE_W * w * u, TILE_H * h * v)
-      t:SetTexCoord(0, u, 0, v)
-      t:SetPoint("TOPLEFT", art, "TOPLEFT", col * TILE_W * w, -row * TILE_H * h)
+      local cu = (col == 3) and ((1002 - 768) / 256) or 1
+      local cv = (row == 2) and ((668 - 512) / 256) or 1
+      local x0, y0 = col * TILE_W, row * TILE_H
+      PlaceRect(tileTex[i], x0, y0, x0 + TILE_W * cu, y0 + TILE_H * cv, 0, 0, cu, cv)
     end
+  else
+    PlaceRect(art.tex, 0, 0, 1, 1, 0, 0, f.texRight or 1, f.texBottom or 1)
   end
   for i, p in ipairs(f.patches or {}) do
     local t = patchTex[i]
-    if t then
-      t:ClearAllPoints()
-      t:SetPoint("TOPLEFT", art, "TOPLEFT", p.x0 * w, -p.y0 * h)
-      t:SetSize((p.x1 - p.x0) * w, (p.y1 - p.y0) * h)
-    end
+    if t then PlaceRect(t, p.x0, p.y0, p.x1, p.y1, 0, 0, 1, 1) end
   end
 end
 
@@ -364,7 +406,6 @@ local function ShowFloor(i)
     end
   else
     art.tex:SetTexture(f.art)
-    art.tex:SetTexCoord(0, f.texRight or 1, 0, f.texBottom or 1)
     art.tex:Show()
   end
   for n, p in ipairs(f.patches or {}) do
@@ -401,19 +442,19 @@ end
 local function PlaceAll()
   if not data then return end
   PlaceArt()
-  local w, h = art:GetSize()
+  local mw = MapWidthPx()
   for a, g in pairs(glows) do
-    local size = a.r * 2 * w
+    local size = a.r * 2 * mw
     g:ClearAllPoints(); g:SetSize(size, size)
-    g:SetPoint("CENTER", art, "TOPLEFT", a.x * w, -a.y * h)
+    g:SetPoint("CENTER", art, "TOPLEFT", ToArt(a.x, a.y))
   end
   for _, p in ipairs(pins) do
     p:ClearAllPoints()
-    p:SetPoint("CENTER", art, "TOPLEFT", p.boss.x * w, -p.boss.y * h)
+    p:SetPoint("CENTER", art, "TOPLEFT", ToArt(p.boss.x, p.boss.y))
   end
   for _, m in ipairs(marks) do
     m:ClearAllPoints()
-    m:SetPoint("CENTER", art, "TOPLEFT", m.data.x * w, -m.data.y * h)
+    m:SetPoint("CENTER", art, "TOPLEFT", ToArt(m.data.x, m.data.y))
   end
   DrawDots()
 end
@@ -534,12 +575,14 @@ function O.SetDungeon(name)
     art:Hide(); empty:Show()
     status:SetText(""); status2:SetText("")
     for _, t in ipairs(tabs) do t:Hide() end
+    O.rotBtn:Hide()
     empty:SetText(HEX.muted .. "The dungeon overview needs the " .. HEX.text .. "Forever Dungeon Journal|r"
       .. HEX.muted .. " addon.\nInstall it and enable it, then /reload.|r")
     return
   end
   art:SetShown(data ~= nil)
   empty:SetShown(data == nil)
+  O.rotBtn:SetShown(data ~= nil)
   status:SetText(""); status2:SetText("")
   for _, t in ipairs(tabs) do t:Hide() end
   if not data then
@@ -559,6 +602,7 @@ function O.SetDungeon(name)
   end
   for i, md in ipairs(data.markers or {}) do marks[i] = MakeMark(md) end
   O.lastKey = nil
+  rot = (ns.Rotation and ns.Rotation(name)) or 0
   viewFloor = GameFloor() or 1
   ShowFloor(viewFloor)
   O.Layout()
@@ -617,9 +661,9 @@ function O.Create(parent)
     local cx, cy = GetCursorPosition()
     local s = self:GetEffectiveScale()
     cx, cy = cx / s, cy / s
-    local x = (cx - self:GetLeft()) / self:GetWidth()
-    local y = (self:GetTop() - cy) / self:GetHeight()
-    if x >= 0 and x <= 1 and y >= 0 and y <= 1 then PlaceHere(x, y) end
+    local u = (cx - self:GetLeft()) / self:GetWidth()
+    local v = (self:GetTop() - cy) / self:GetHeight()
+    if u >= 0 and u <= 1 and v >= 0 and v <= 1 then PlaceHere(Unturn(u, v)) end
   end)
 
   for i = 1, 4 do
@@ -636,6 +680,27 @@ function O.Create(parent)
     t:Hide()
     tabs[i] = t
   end
+
+  O.rotBtn = UI.Button(pane, 64, 20, "Rotate")
+  local rb = O.rotBtn
+  rb:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -6, -6)
+  rb:SetFrameLevel(pane:GetFrameLevel() + 20)
+  rb:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  rb:SetScript("OnClick", function(_, button)
+    if not data then return end
+    rot = (rot + ((button == "RightButton") and 3 or 1)) % 4
+    if ns.SetRotation then ns.SetRotation(dungeonName, rot) end
+    O.Layout()
+  end)
+  rb:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Turn the map")
+    GameTooltip:AddLine("Click: 90° clockwise   Right-click: 90° back", C.muted[1], C.muted[2], C.muted[3])
+    GameTooltip:AddLine("Remembered for each dungeon.", C.muted[1], C.muted[2], C.muted[3])
+    GameTooltip:Show()
+  end)
+  rb:HookScript("OnLeave", GameTooltip_Hide)
+  rb:Hide()
 
   empty = UI.Text(pane, "GameFontHighlight", C.muted)
   empty:SetPoint("CENTER")
@@ -657,8 +722,8 @@ end
 
 function O.Layout()
   if not pane or not data then return end
-  local aspect = 1002 / 668
-  local top = (#data.floors > 1) and 30 or 6
+  local aspect = (rot % 2 == 1) and (668 / 1002) or (1002 / 668)
+  local top = 30 -- room for the level tabs and the Rotate button
   local w, h = pane:GetWidth() - 12, pane:GetHeight() - top - 6 - 46
   if w < 20 or h < 20 then return end
   local aw = math.min(w, h * aspect)

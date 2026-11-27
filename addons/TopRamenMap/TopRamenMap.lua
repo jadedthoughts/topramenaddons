@@ -322,6 +322,16 @@ function ns.Learn(dungeon, area)
 end
 function ns.AllLearned() return db and db.learned or {} end
 
+-- How far the overview is turned for each dungeon (0..3 quarter turns clockwise)
+function ns.Rotation(dungeon)
+  return db and dungeon and db.rot and db.rot[dungeon] or 0
+end
+function ns.SetRotation(dungeon, r)
+  if not (db and dungeon) then return end
+  db.rot = db.rot or {}
+  db.rot[dungeon] = (r ~= 0) and r or nil
+end
+
 -- Which dungeon you're in, by the overview's names. ForeverDungeonJournal
 -- knows the game's instance IDs and tells the Scarlet Monastery wings, Dire
 -- Maul and Stratholme apart, and its names are the ones our data uses. If it
