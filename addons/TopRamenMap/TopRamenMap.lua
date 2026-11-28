@@ -518,17 +518,54 @@ function ns.CalibText()
   return #out > 0 and table.concat(out, "\n") or nil
 end
 
-function ns.ShowCalib()
-  local text = ns.CalibText()
-  if not text then
-    print(GOLD .. "Top Ramen Map|r: no levels lined up yet. Turn on Locate, stand still and Alt-click your spot on the map.")
-    if calibBox then calibBox:Hide() end
-    return
+-- which dungeon levels the arrow works on yet, and which still need spots
+function ns.CalibStatus()
+  local names = {}
+  for dname in pairs(ns.DUNGEONS or {}) do names[#names + 1] = dname end
+  table.sort(names, function(a, b) return a:gsub("^The ", "") < b:gsub("^The ", "") end)
+  local here = CurrentDungeonName()
+  local total, ready, done, todo = 0, 0, {}, {}
+  for _, dname in ipairs(names) do
+    local floors = ns.DUNGEONS[dname].floors or {}
+    local okL, needL = {}, {}
+    for i, f in ipairs(floors) do
+      total = total + 1
+      local label = (#floors > 1) and ((f.label and f.label ~= tostring(i)) and (i .. " " .. f.label) or ("level " .. i)) or nil
+      if ns.Overview.Ready(dname, i) then
+        ready = ready + 1
+        okL[#okL + 1] = label
+      else
+        local n = #ns.Calib(dname, i)
+        needL[#needL + 1] = (label or "") .. (n > 0 and string.format("%s(%d spot%s so far)", label and " " or "", n, n == 1 and "" or "s") or "")
+      end
+    end
+    local mark = (here and (dname == here or dname == "The " .. here)) and "  <- you're here" or ""
+    if #needL == 0 then
+      done[#done + 1] = dname .. (#floors > 1 and (" (" .. table.concat(okL, ", ") .. ")") or "") .. mark
+    else
+      local parts = {}
+      for _, l in ipairs(needL) do if l ~= "" then parts[#parts + 1] = l end end
+      local extra = (#okL > 0) and ("; done: " .. table.concat(okL, ", ")) or ""
+      todo[#todo + 1] = dname .. ((#parts > 0) and (": " .. table.concat(parts, ", ")) or "") .. extra .. mark
+    end
   end
+  local out = { string.format("-- Lined up: %d of %d levels", ready, total), "--", "-- Done:" }
+  if #done == 0 then out[#out + 1] = "--   (none yet)" end
+  for _, l in ipairs(done) do out[#out + 1] = "--   " .. l end
+  out[#out + 1] = "--"
+  out[#out + 1] = "-- Still to line up:"
+  for _, l in ipairs(todo) do out[#out + 1] = "--   " .. l end
+  return table.concat(out, "\n"), ready, total
+end
+
+function ns.ShowCalib()
+  local status = ns.CalibStatus()
+  local spots = ns.CalibText()
+  local text = status .. "\n\n-- Your spots:\n" .. (spots or "-- (none yet: turn on Locate, stand still and Alt-click where you are)")
   if not calibBox then
     local f = CreateFrame("Frame", "TopRamenMapCalibFrame", UIParent, "BackdropTemplate")
     UI.Skin(f, UI.C.bg, UI.C.trim, 2, 0.98)
-    f:SetSize(600, 360)
+    f:SetSize(620, 480)
     f:SetPoint("CENTER")
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
@@ -539,12 +576,12 @@ function ns.ShowCalib()
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     local title = UI.Text(f, "GameFontNormalLarge", UI.C.gold)
     title:SetPoint("TOPLEFT", 14, -12)
-    title:SetText("Your You-are-here spots")
+    title:SetText("You-are-here: what's lined up")
     local hint = UI.Text(f, "GameFontHighlightSmall", UI.C.muted)
     hint:SetPoint("TOPLEFT", 14, -34)
     hint:SetPoint("TOPRIGHT", -14, -34)
     hint:SetJustifyH("LEFT")
-    hint:SetText("Press Ctrl+C to copy, then paste it into a message to build the spots into the addon.")
+    hint:SetText("Which dungeon levels the arrow works on, and which still need spots. Your own spots are at the bottom.")
     local well = UI.Frame(f, UI.C.well or UI.C.bg, UI.C.trim, 1, 1)
     well:SetPoint("TOPLEFT", 12, -54)
     well:SetPoint("BOTTOMRIGHT", -12, 46)

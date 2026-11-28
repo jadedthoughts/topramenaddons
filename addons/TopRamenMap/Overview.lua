@@ -715,6 +715,11 @@ local function Fit(points)
 end
 
 local fitCache = {}
+-- is this dungeon level lined up (enough spots, far enough apart)?
+function O.Ready(dungeon, floor)
+  return Fit(ns.Calib and ns.Calib(dungeon, floor)) ~= nil
+end
+
 local function FloorFit(floor)
   local pts = ns.Calib and ns.Calib(dungeonName, floor)
   local key = dungeonName .. "#" .. floor .. "#" .. (pts and #pts or 0)
@@ -879,8 +884,8 @@ function O.Create(parent)
   sb:SetScript("OnClick", function() if ns.ShowCalib then ns.ShowCalib() end end)
   sb:HookScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Your You-are-here spots")
-    GameTooltip:AddLine("Shows the spots you've Alt-clicked, ready to copy and send so they can be built into the addon.", C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:SetText("You-are-here spots")
+    GameTooltip:AddLine("Which dungeon levels the arrow already works on, which still need spots, and the spots you've Alt-clicked.", C.muted[1], C.muted[2], C.muted[3], true)
     GameTooltip:AddLine("Same as /trmap calib.", C.muted[1], C.muted[2], C.muted[3])
     GameTooltip:Show()
   end)
