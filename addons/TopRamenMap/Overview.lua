@@ -13,6 +13,9 @@ local O = {}
 ns.Overview = O
 
 local pane, art, empty, status, status2
+local view -- clips the picture when zoomed in; art is its scroll child
+local zoom, baseW, baseH = 1, 0, 0
+local ZOOM_MAX, ZOOM_STEP = 4, 1.25
 local tabs = {}
 local glows, pins, dots, marks = {}, {}, {}, {}
 local data, dungeonName, areas
@@ -389,6 +392,7 @@ end
 
 local function ShowFloor(i)
   if not data or not data.floors[i] then return end
+  if i ~= viewFloor and zoom ~= 1 then O.SetZoom(1) end
   viewFloor = i
   local f = data.floors[i]
   for _, t in ipairs(tileTex) do t:Hide() end
@@ -566,6 +570,7 @@ function O.SetDungeon(name)
   if not pane then return end
   if name == dungeonName then return end
   dungeonName = name
+  zoom = 1
   Clear()
   -- the game may name a dungeon with or without "The"
   data = name and (ns.DUNGEONS[name] or ns.DUNGEONS["The " .. name]
@@ -782,10 +787,39 @@ end
 function O.Create(parent)
   pane = UI.Frame(parent, C.well, C.line, 1)
 
-  art = CreateFrame("Frame", nil, pane)
+  view = CreateFrame("ScrollFrame", nil, pane)
+  art = CreateFrame("Frame", nil, view)
+  art:SetSize(1, 1)
+  view:SetScrollChild(art)
   art.tex = art:CreateTexture(nil, "BACKGROUND")
   art.tex:SetAllPoints()
   art:EnableMouse(true)
+  -- scroll wheel zooms in and out around the cursor; drag to look around
+  art:EnableMouseWheel(true)
+  art:SetScript("OnMouseWheel", function(_, delta)
+    if not data then return end
+    local cx, cy = GetCursorPosition()
+    local s = view:GetEffectiveScale()
+    cx, cy = cx / s - view:GetLeft(), view:GetTop() - cy / s
+    O.SetZoom(zoom * ((delta > 0) and ZOOM_STEP or (1 / ZOOM_STEP)), cx, cy)
+  end)
+  art:RegisterForDrag("LeftButton")
+  art:SetScript("OnDragStart", function(self)
+    if zoom <= 1 then return end
+    local cx, cy = GetCursorPosition()
+    self.drag = { cx, cy, view:GetHorizontalScroll(), view:GetVerticalScroll() }
+    self:SetScript("OnUpdate", function()
+      local d = self.drag
+      if not d then return end
+      local x, y = GetCursorPosition()
+      local s = view:GetEffectiveScale()
+      O.ScrollTo(d[3] - (x - d[1]) / s, d[4] + (y - d[2]) / s)
+    end)
+  end)
+  art:SetScript("OnDragStop", function(self)
+    self.drag = nil
+    self:SetScript("OnUpdate", nil)
+  end)
   art:SetScript("OnMouseUp", function(self)
     if not data or not (IsControlKeyDown() or IsAltKeyDown()) then return end
     local cx, cy = GetCursorPosition()
@@ -869,6 +903,7 @@ function O.Create(parent)
     GameTooltip:SetText("Turn the map")
     GameTooltip:AddLine("Click: 90° clockwise   Right-click: 90° back", C.muted[1], C.muted[2], C.muted[3])
     GameTooltip:AddLine("Remembered for each dungeon.", C.muted[1], C.muted[2], C.muted[3])
+    GameTooltip:AddLine("Scroll on the map to zoom in and out; drag to look around.", C.muted[1], C.muted[2], C.muted[3])
     GameTooltip:Show()
   end)
   rb:HookScript("OnLeave", GameTooltip_Hide)
@@ -900,9 +935,41 @@ function O.Layout()
   if w < 20 or h < 20 then return end
   local aw = math.min(w, h * aspect)
   local ah = aw / aspect
-  art:ClearAllPoints()
-  art:SetSize(aw, ah)
-  art:SetPoint("TOP", pane, "TOP", 0, -top - (h - ah) / 2)
+  view:ClearAllPoints()
+  view:SetSize(aw, ah)
+  view:SetPoint("TOP", pane, "TOP", 0, -top - (h - ah) / 2)
+  -- keep the same middle of the picture in view when the window is resized
+  local fx, fy = 0.5, 0.5
+  if baseW > 0 and art:GetWidth() > 0 then
+    fx = (view:GetHorizontalScroll() + baseW / 2) / art:GetWidth()
+    fy = (view:GetVerticalScroll() + baseH / 2) / art:GetHeight()
+  end
+  baseW, baseH = aw, ah
+  art:SetSize(aw * zoom, ah * zoom)
+  O.ScrollTo(fx * aw * zoom - aw / 2, fy * ah * zoom - ah / 2)
+  PlaceAll()
+end
+
+function O.ScrollTo(x, y)
+  if not view then return end
+  x = math.max(0, math.min(x, baseW * zoom - baseW))
+  y = math.max(0, math.min(y, baseH * zoom - baseH))
+  view:SetHorizontalScroll(x)
+  view:SetVerticalScroll(y)
+end
+
+-- z: 1 (whole map) .. ZOOM_MAX; cx, cy: the point in the view to keep still
+function O.SetZoom(z, cx, cy)
+  if not data or baseW <= 0 then return end
+  z = math.max(1, math.min(ZOOM_MAX, z))
+  if math.abs(z - 1) < 0.01 then z = 1 end
+  if z == zoom then return end
+  cx, cy = cx or baseW / 2, cy or baseH / 2
+  local px = (view:GetHorizontalScroll() + cx) / (baseW * zoom)
+  local py = (view:GetVerticalScroll() + cy) / (baseH * zoom)
+  zoom = z
+  art:SetSize(baseW * zoom, baseH * zoom)
+  O.ScrollTo(px * baseW * zoom - cx, py * baseH * zoom - cy)
   PlaceAll()
 end
 
