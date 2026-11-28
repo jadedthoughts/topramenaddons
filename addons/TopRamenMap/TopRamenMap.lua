@@ -14,6 +14,7 @@ local defaults = {
   overview = true,    -- show the whole-dungeon overview beside the minimap
   zoom = 0,           -- 0 = most zoomed out
   locate = false,     -- "You are here" (borrows quest tracking while on)
+  minimap = false,    -- show the real minimap, enlarged, beside the overview
 }
 
 local db
@@ -52,14 +53,12 @@ zoomIn:SetPoint("RIGHT", head.close, "LEFT", -6, 0)
 zoomOut:SetPoint("RIGHT", zoomIn, "LEFT", -4, 0)
 overBtn:SetPoint("RIGHT", zoomOut, "LEFT", -10, 0)
 local layoutBtn = UI.Button(head, 64, 22, "Stack")
-layoutBtn:SetPoint("RIGHT", overBtn, "LEFT", -4, 0)
+local miniBtn = UI.Button(head, 70, 22, "Minimap")
 local autoBtn = UI.Button(head, 50, 22, "Auto")
-autoBtn:SetPoint("RIGHT", layoutBtn, "LEFT", -4, 0)
+Tip(miniBtn, "Show the real minimap, enlarged, beside the overview (off: the addon leaves your minimap alone)")
 Tip(zoomIn, "Zoom in"); Tip(zoomOut, "Zoom out"); Tip(overBtn, "Show or hide the whole-dungeon map")
 Tip(layoutBtn, "Switch between the minimap above the overview and side by side")
 Tip(autoBtn, "Open this window automatically when you enter a dungeon")
--- keep the zone/area line from running under the buttons
-title:SetPoint("RIGHT", autoBtn, "LEFT", -8, 0)
 title:SetWordWrap(false)
 
 -- Left: where the minimap sits. Right: the overview.
@@ -144,7 +143,7 @@ end
 
 local clusterHidden = false
 local function Attach()
-  if attached then return end
+  if attached or not (db and db.minimap) then return end
   if Locked() then pending = "attach"; return end
   saved = {
     parent = Minimap:GetParent(),
@@ -221,6 +220,15 @@ local function LayoutPanes()
   local H = frame:GetHeight() - (UI.HEAD_H + 2 + 6) - 10
   well:ClearAllPoints()
   overview:ClearAllPoints()
+  if db and not db.minimap then
+    -- overview only: the addon leaves your minimap alone
+    well:Hide()
+    overview:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, top)
+    overview:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 10)
+    overview:Show()
+    return
+  end
+  well:Show()
   if db and db.overview and db.stack then
     -- minimap on top (as tall as it is wide, at most ~45% of the height)
     local L = math.max(160, math.min(W, H * 0.45))
@@ -258,6 +266,26 @@ local function PaintToggles()
   if not db then return end
   layoutBtn:SetText(db.stack and "Stack" or "Side")
   if db.autoOpen then autoBtn:LockHighlight() else autoBtn:UnlockHighlight() end
+  if db.minimap then miniBtn:LockHighlight() else miniBtn:UnlockHighlight() end
+  -- zoom, layout and overview buttons only mean something with the minimap shown
+  local chain
+  if db.minimap then
+    chain = { zoomIn, zoomOut, overBtn, layoutBtn, miniBtn, autoBtn }
+  else
+    chain = { miniBtn, autoBtn }
+  end
+  for _, b in ipairs({ zoomIn, zoomOut, overBtn, layoutBtn, miniBtn, autoBtn }) do b:Hide(); b:ClearAllPoints() end
+  local prev
+  for i, b in ipairs(chain) do
+    if prev then b:SetPoint("RIGHT", prev, "LEFT", (b == overBtn) and -10 or -4, 0)
+    else b:SetPoint("RIGHT", head.close, "LEFT", -6, 0) end
+    b:Show()
+    prev = b
+  end
+  -- keep the zone/area line from running under the buttons
+  title:ClearAllPoints()
+  title:SetPoint("TOPLEFT", head.title, "BOTTOMLEFT", 0, -3)
+  title:SetPoint("RIGHT", prev, "LEFT", -8, 0)
 end
 
 local function SetLayout(stack)
@@ -270,6 +298,22 @@ local function SetLayout(stack)
   end
   ApplyPosition(); LayoutPanes(); PaintToggles()
 end
+
+local function SetMinimap(on)
+  db.minimap = on
+  local left, top = frame:GetLeft(), frame:GetTop()
+  if not on then db.w, db.h = 760, 580
+  elseif db.stack then db.w, db.h = 560, 880
+  else db.w, db.h = 1040, 600 end
+  if left and top then db.point = { "TOPLEFT", "BOTTOMLEFT", left, top } end
+  if on then
+    if frame:IsShown() then Attach() end
+  else
+    Detach()
+  end
+  ApplyPosition(); LayoutPanes(); PaintToggles()
+end
+miniBtn:SetScript("OnClick", function() SetMinimap(not db.minimap) end)
 
 local function SetAuto(on)
   db.autoOpen = on
@@ -501,6 +545,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
     if not db.v4 then -- 0.4: stacked layout
       db.stack, db.w, db.h, db.v3, db.v4 = true, defaults.w, defaults.h, true, true
     end
+    if not db.v5 then -- 0.11: minimap off by default, window sized for the overview alone
+      db.minimap, db.w, db.h, db.v5 = false, 760, 580, true
+    end
     db.square = nil
     ApplyPosition()
     return
@@ -561,7 +608,7 @@ SlashCmdList.TOPRAMENMAP = function(msg)
     print(GOLD .. "Top Ramen Map|r auto-open in dungeons: " .. (db.autoOpen and "on" or "off"))
   elseif msg == "reset" then
     db.point = { "CENTER", "CENTER", 0, 0 }
-    if db.stack then db.w, db.h = 560, 880 else db.w, db.h = 1040, 600 end
+    if not db.minimap then db.w, db.h = 760, 580 elseif db.stack then db.w, db.h = 560, 880 else db.w, db.h = 1040, 600 end
     ApplyPosition()
   elseif msg == "newrun" then
     db.run = nil
