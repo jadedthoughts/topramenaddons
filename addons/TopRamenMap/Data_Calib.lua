@@ -1,15 +1,39 @@
--- "You are here" line-ups that ship with the addon: spots where a player
--- stood (wx, wy, wz: world position from the locator) and clicked their
--- place on the map (mx, my: 0..1 across the map picture), per dungeon and
--- level. Players' own Alt-click spots are added to these.
 local _, ns = ...
+-- You-are-here spots built in: [dungeon][level] = spots stood on and clicked
 ns.CALIB = {
+  ["The Drowned City"] = {
+    [1] = {
+      { wx = -13285.30, wy = 2211.02, wz = -51.82, mx = 0.8317, my = 0.5033 },
+      { wx = -13211.09, wy = 2348.88, wz = -30.03, mx = 0.7695, my = 0.4392 },
+      { wx = -13323.03, wy = 2480.01, wz = -2.49, mx = 0.6831, my = 0.5376 },
+      { wx = -13453.29, wy = 2721.65, wz = -46.77, mx = 0.5518, my = 0.6543 },
+      { wx = -13195.97, wy = 2927.69, wz = -33.92, mx = 0.4385, my = 0.4117 },
+      { wx = -13323.35, wy = 3279.52, wz = 0.35, mx = 0.2342, my = 0.5353 },
+    },
+    [2] = {
+      { wx = -13650.90, wy = 2652.53, wz = -61.91, mx = 0.2892, my = 0.7751 },
+      { wx = -13610.59, wy = 2642.24, wz = -51.81, mx = 0.3952, my = 0.6940 },
+      { wx = -13538.62, wy = 2664.03, wz = -58.99, mx = 0.4990, my = 0.4718 },
+      { wx = -13496.98, wy = 2624.38, wz = -55.97, mx = 0.6266, my = 0.4994 },
+    },
+  },
   ["The Stockade"] = {
     [1] = {
-      { wx = 84.58,  wy = 0.71,  wz = -25.61, mx = 0.4968, my = 0.5358 },
-      { wx = 128.69, wy = 0.54,  wz = -25.61, mx = 0.4984, my = 0.3607 },
+      { wx = 84.58, wy = 0.71, wz = -25.61, mx = 0.4968, my = 0.5358 },
+      { wx = 128.69, wy = 0.54, wz = -25.61, mx = 0.4984, my = 0.3607 },
       { wx = 129.94, wy = 44.83, wz = -33.94, mx = 0.3770, my = 0.3512 },
       { wx = 144.59, wy = 90.87, wz = -33.94, mx = 0.2571, my = 0.2992 },
+    },
+  },
+  ["Zul'Farrak"] = {
+    [1] = {
+      { wx = 1214.97, wy = 841.47, wz = 8.94, mx = 0.5663, my = 0.8702 },
+      { wx = 1331.66, wy = 823.61, wz = 8.87, mx = 0.5761, my = 0.7805 },
+      { wx = 1414.73, wy = 808.80, wz = 8.88, mx = 0.5870, my = 0.6957 },
+      { wx = 1587.19, wy = 858.01, wz = 8.98, mx = 0.5500, my = 0.5033 },
+      { wx = 1687.07, wy = 804.75, wz = 8.88, mx = 0.5929, my = 0.3865 },
+      { wx = 1767.02, wy = 854.45, wz = 9.26, mx = 0.5560, my = 0.3066 },
+      { wx = 1810.83, wy = 725.09, wz = 11.73, mx = 0.6347, my = 0.2772 },
     },
   },
 }

@@ -475,7 +475,14 @@ function ns.Calib(dungeon, floor)
   local built = dungeon and ns.CALIB and ns.CALIB[dungeon] and ns.CALIB[dungeon][floor]
   for _, p in ipairs(built or {}) do list[#list + 1] = p end
   local d = db and dungeon and db.calib and db.calib[dungeon]
-  for _, p in ipairs((d and d[floor]) or {}) do list[#list + 1] = p end
+  for _, p in ipairs((d and d[floor]) or {}) do
+    -- a spot already built in (sent in and added) is only counted once
+    local dup
+    for _, q in ipairs(built or {}) do
+      if math.abs(q.wx - p.wx) < 0.05 and math.abs(q.wy - p.wy) < 0.05 then dup = true; break end
+    end
+    if not dup then list[#list + 1] = p end
+  end
   return list
 end
 function ns.AddCalib(dungeon, floor, pt)
