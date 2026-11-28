@@ -54,11 +54,11 @@
     {
       "folder": "TopRamenMap",
       "title": "Top Ramen Map",
-      "version": "0.11.1",
+      "version": "0.12.1",
       "notes": "/trmap opens a big live minimap and a whole-dungeon overview with boss pins and routes. /trmap help for options.",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenMap-0.11.1.zip",
-      "size": 101885,
-      "sha256": "d143b3bf47b940ce7137af1c910e701ba4dad54bfe3c3a6caed9cdea604158b5"
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenMap-0.12.1.zip",
+      "size": 104108,
+      "sha256": "3207f481436b568018b5fbd9d7fa07a384c5a7fffd81d1f0d428dba45af56566"
     }
   ],
   "launcher": {
