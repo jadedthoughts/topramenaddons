@@ -13,6 +13,7 @@ local defaults = {
   autoOpen = true,    -- open automatically in dungeons/raids
   overview = true,    -- show the whole-dungeon overview beside the minimap
   zoom = 0,           -- 0 = most zoomed out
+  locate = false,     -- "You are here" (borrows quest tracking while on)
 }
 
 local db
@@ -369,6 +370,7 @@ frame:SetScript("OnShow", function()
   if inside then Run(name) end
   ns.Overview.SetDungeon(inside and name or nil)
   ns.Overview.SetArea(GetSubZoneText())
+  if ns.UpdateLocator then ns.UpdateLocator() end
 end)
 local areaTicker
 frame:HookScript("OnShow", function()
@@ -386,6 +388,7 @@ end)
 frame:SetScript("OnHide", function()
   Detach(); autoOpened = false
   if areaTicker then areaTicker:Cancel(); areaTicker = nil end
+  if ns.UpdateLocator then ns.UpdateLocator() end
 end)
 
 -- Layering: join the other Top Ramen windows (the one opened or clicked last
@@ -416,6 +419,68 @@ end
 local function InDungeon()
   local inInstance, kind = IsInInstance()
   return inInstance and (kind == "party" or kind == "raid")
+end
+
+---------------------------------------------------------------------------
+-- You are here: run the locator while the window is open in a dungeon with
+-- Locate on; calibration spots per dungeon and level in db.calib.
+---------------------------------------------------------------------------
+function ns.Calib(dungeon, floor)
+  local d = db and dungeon and db.calib and db.calib[dungeon]
+  return (d and d[floor]) or {}
+end
+function ns.AddCalib(dungeon, floor, pt)
+  db.calib = db.calib or {}
+  db.calib[dungeon] = db.calib[dungeon] or {}
+  db.calib[dungeon][floor] = db.calib[dungeon][floor] or {}
+  table.insert(db.calib[dungeon][floor], pt)
+end
+
+local locTicker, warnedOther, warnedBlocked
+local function OtherLocatorRunning()
+  local other = _G.DungeonNavLocator
+  return other and other.IsRunning and other.IsRunning()
+end
+
+function ns.UpdateLocator()
+  local L = ns.Locator
+  if not (L and db) then return end
+  local want = db.locate and frame:IsShown() and InDungeon()
+  if want and OtherLocatorRunning() then
+    want = false
+    if not warnedOther then
+      warnedOther = true
+      print(GOLD .. "Top Ramen Map|r: Dungeon Maps Navigation is showing your position already; close its map to use Locate here.")
+    end
+  end
+  if want and not L.IsRunning() then
+    L.Start()
+    if locTicker then locTicker:Cancel() end
+    locTicker = C_Timer.NewTicker(0.1, function()
+      if L.Blocked() and not warnedBlocked then
+        warnedBlocked = true
+        print(GOLD .. "Top Ramen Map|r: the game is hiding your distance here, so Locate can't work in this place.")
+      end
+      if not L.IsRunning() and locTicker then locTicker:Cancel(); locTicker = nil end
+      ns.Overview.UpdateYou()
+    end)
+  elseif not want and L.IsRunning() then
+    L.Stop()
+    if locTicker then locTicker:Cancel(); locTicker = nil end
+    ns.Overview.UpdateYou()
+  end
+  if ns.Overview.locBtn then
+    if db.locate then ns.Overview.locBtn:LockHighlight() else ns.Overview.locBtn:UnlockHighlight() end
+  end
+end
+
+function ns.ToggleLocate()
+  db.locate = not db.locate
+  warnedOther, warnedBlocked = false, false
+  ns.UpdateLocator()
+  if db.locate and not InDungeon() then
+    print(GOLD .. "Top Ramen Map|r: Locate is on; it runs while this window is open inside a dungeon.")
+  end
 end
 
 frame:RegisterEvent("ADDON_LOADED")
@@ -477,6 +542,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
     end
     UpdateTitle()
     ns.Overview.SetArea(GetSubZoneText())
+    ns.UpdateLocator()
   else
     UpdateTitle()
     ns.Overview.SetArea(GetSubZoneText())
@@ -504,6 +570,22 @@ SlashCmdList.TOPRAMENMAP = function(msg)
   elseif msg == "stack" or msg == "side" then
     SetLayout(msg == "stack")
     print(GOLD .. "Top Ramen Map|r layout: " .. (db.stack and "stacked (minimap on top)" or "side by side"))
+  elseif msg == "calib" then
+    local any
+    for dname, floors in pairs(db.calib or {}) do
+      for fl, pts in pairs(floors) do
+        for _, p in ipairs(pts) do
+          any = true
+          print(string.format('%s level %d: { wx = %.2f, wy = %.2f, wz = %.2f, mx = %.4f, my = %.4f }', dname, fl, p.wx, p.wy, p.wz or 0, p.mx, p.my))
+        end
+      end
+    end
+    if not any then print(GOLD .. "Top Ramen Map|r: no levels lined up yet.") end
+  elseif msg == "uncalib" then
+    local name = CurrentDungeonName()
+    if db.calib and name and db.calib[name] then db.calib[name] = nil end
+    print(GOLD .. "Top Ramen Map|r: forgot the You-are-here spots for " .. tostring(name) .. ".")
+    ns.Overview.UpdateYou()
   elseif msg == "areas" then
     ns.Overview.DumpLearned()
   elseif msg == "forget" then
@@ -511,7 +593,7 @@ SlashCmdList.TOPRAMENMAP = function(msg)
     if db.learned then db.learned[name] = nil end
     print(GOLD .. "Top Ramen Map|r: forgot the areas you placed in " .. tostring(name) .. ". /reload to redraw.")
   elseif msg == "help" then
-    print(GOLD .. "Top Ramen Map|r: /trmap (open/close), /trmap auto, /trmap reset, /trmap stack | side (layout), /trmap newrun, /trmap areas (list placed areas), /trmap forget (this dungeon's placed areas)")
+    print(GOLD .. "Top Ramen Map|r: /trmap (open/close), /trmap auto, /trmap reset, /trmap stack | side (layout), /trmap newrun, /trmap areas (list placed areas), /trmap forget (this dungeon's placed areas), /trmap calib (list You-are-here spots), /trmap uncalib (this dungeon's spots)")
   else
     frame:SetShown(not frame:IsShown())
   end

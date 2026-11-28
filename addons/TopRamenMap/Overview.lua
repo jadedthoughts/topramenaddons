@@ -442,6 +442,7 @@ end
 local function PlaceAll()
   if not data then return end
   PlaceArt()
+  if O.UpdateYou then O.UpdateYou() end
   local mw = MapWidthPx()
   for a, g in pairs(glows) do
     local size = a.r * 2 * mw
@@ -576,6 +577,7 @@ function O.SetDungeon(name)
     status:SetText(""); status2:SetText("")
     for _, t in ipairs(tabs) do t:Hide() end
     O.rotBtn:Hide()
+    O.locBtn:Hide()
     empty:SetText(HEX.muted .. "The dungeon overview needs the " .. HEX.text .. "Forever Dungeon Journal|r"
       .. HEX.muted .. " addon.\nInstall it and enable it, then /reload.|r")
     return
@@ -583,6 +585,8 @@ function O.SetDungeon(name)
   art:SetShown(data ~= nil)
   empty:SetShown(data == nil)
   O.rotBtn:SetShown(data ~= nil)
+  O.locBtn:SetShown(data ~= nil)
+  if you then you:Hide() end
   status:SetText(""); status2:SetText("")
   for _, t in ipairs(tabs) do t:Hide() end
   if not data then
@@ -647,6 +651,130 @@ local function PlaceHere(x, y)
 end
 
 ---------------------------------------------------------------------------
+-- You are here
+-- ns.Locator works out your world position. Each map picture is lined up
+-- with the world once per level from spots you Alt-click while standing on
+-- them (two or more, a good distance apart): saved in ns.Calib.
+---------------------------------------------------------------------------
+local you, youArrow
+local lastAngle = 0
+local MIN_SPREAD = 15 -- yards between calibration spots
+
+-- world (x north, y west) -> map position, fitted from the clicked spots as
+-- a turn + scale + shift (and a mirror, if three or more spots say so).
+local function Fit(points)
+  if not points or #points < 2 then return end
+  local function fitWith(mirror)
+    local n = #points
+    local we, ws, me, ms = 0, 0, 0, 0
+    local W, M = {}, {}
+    for i, p in ipairs(points) do
+      local e, sth = -p.wy, -p.wx
+      if mirror then sth = -sth end
+      W[i] = { e, sth }; M[i] = { p.mx * 1.5, p.my }
+      we, ws, me, ms = we + e, ws + sth, me + M[i][1], ms + M[i][2]
+    end
+    we, ws, me, ms = we / n, ws / n, me / n, ms / n
+    local nr, ni, den = 0, 0, 0
+    for i = 1, n do
+      local p, q = M[i][1] - me, M[i][2] - ms
+      local r, t = W[i][1] - we, W[i][2] - ws
+      nr = nr + p * r + q * t
+      ni = ni + q * r - p * t
+      den = den + r * r + t * t
+    end
+    if den < MIN_SPREAD * MIN_SPREAD / 2 then return end
+    local ar, ai = nr / den, ni / den
+    local br, bi = me - (ar * we - ai * ws), ms - (ar * ws + ai * we)
+    local function apply(wx, wy)
+      local e, sth = -wy, -wx
+      if mirror then sth = -sth end
+      local mr, mi = ar * e - ai * sth + br, ar * sth + ai * e + bi
+      return mr / 1.5, mi
+    end
+    local err = 0
+    for _, p in ipairs(points) do
+      local x, y = apply(p.wx, p.wy)
+      err = err + ((x - p.mx) * 1.5) ^ 2 + (y - p.my) ^ 2
+    end
+    return apply, err
+  end
+  local f, e = fitWith(false)
+  if #points >= 3 then
+    local g, e2 = fitWith(true)
+    if g and (not f or e2 < e * 0.5) then return g end
+  end
+  return f
+end
+
+local fitCache = {}
+local function FloorFit(floor)
+  local pts = ns.Calib and ns.Calib(dungeonName, floor)
+  local key = dungeonName .. "#" .. floor .. "#" .. (pts and #pts or 0)
+  if fitCache.key ~= key then fitCache.key, fitCache.fn = key, Fit(pts) end
+  return fitCache.fn, pts and #pts or 0
+end
+
+-- Alt-click: "I'm standing here" for the level shown.
+local function Calibrate(mx, my)
+  local L = ns.Locator
+  local x, y, z, err
+  if L then
+    local _
+    x, y, z, _, _, err = L.Get()
+  end
+  if not x then
+    print(UI.HEX.gold .. "Top Ramen Map|r: turn on " .. UI.HEX.text .. "Locate|r and wait a moment for your position first.")
+    return
+  end
+  if err and err > 5 then
+    print(UI.HEX.gold .. "Top Ramen Map|r: your position is still settling; stand still a second and try again.")
+    return
+  end
+  local pts = ns.Calib(dungeonName, viewFloor)
+  for _, p in ipairs(pts) do
+    if math.sqrt((p.wx - x) ^ 2 + (p.wy - y) ^ 2) < MIN_SPREAD then
+      print(UI.HEX.gold .. "Top Ramen Map|r: that's too close to a spot you already marked; move at least "
+        .. MIN_SPREAD .. " yards away first.")
+      return
+    end
+  end
+  ns.AddCalib(dungeonName, viewFloor, { wx = x, wy = y, wz = z, mx = mx, my = my })
+  local n = #ns.Calib(dungeonName, viewFloor)
+  print(UI.HEX.gold .. "Top Ramen Map|r: marked spot " .. n .. (n < 2 and " of 2. Now walk somewhere well away (the far end of a room or corridor) and Alt-click again."
+    or ". This level is lined up; more spots make it more exact."))
+  O.UpdateYou()
+end
+
+-- Called a few times a second while locating.
+function O.UpdateYou()
+  if not (you and data) then return end
+  local L = ns.Locator
+  if not (L and L.IsRunning()) then you:Hide(); return end
+  local fn, n = FloorFit(viewFloor)
+  local x, y, z, vx, vy = L.Get()
+  if not fn then
+    you:Hide()
+    status2:SetText(HEX.gold .. "You are here:|r " .. HEX.muted .. (x and ("stand somewhere you can find on the map and Alt-click your spot ("
+      .. n .. " of 2 for this level).") or "working out your position...") .. "|r")
+    return
+  end
+  if not x then you:Hide(); return end
+  local mx, my = fn(x, y)
+  if mx < -0.05 or mx > 1.05 or my < -0.05 or my > 1.05 then you:Hide(); return end
+  you:ClearAllPoints()
+  you:SetPoint("CENTER", art, "TOPLEFT", ToArt(mx, my))
+  if (vx * vx + vy * vy) > 0.5 then
+    local ax, ay = ToArt(mx, my)
+    local bx, by = ToArt(fn(x + vx, y + vy))
+    local dx, dy = bx - ax, -(by - ay) -- screen right, screen down
+    if dx * dx + dy * dy > 0.01 then lastAngle = math.atan2(-dx, -dy) end
+  end
+  youArrow:SetRotation(lastAngle)
+  you:Show()
+end
+
+---------------------------------------------------------------------------
 -- Pane
 ---------------------------------------------------------------------------
 function O.Create(parent)
@@ -657,13 +785,15 @@ function O.Create(parent)
   art.tex:SetAllPoints()
   art:EnableMouse(true)
   art:SetScript("OnMouseUp", function(self)
-    if not IsControlKeyDown() or not data then return end
+    if not data or not (IsControlKeyDown() or IsAltKeyDown()) then return end
     local cx, cy = GetCursorPosition()
     local s = self:GetEffectiveScale()
     cx, cy = cx / s, cy / s
     local u = (cx - self:GetLeft()) / self:GetWidth()
     local v = (self:GetTop() - cy) / self:GetHeight()
-    if u >= 0 and u <= 1 and v >= 0 and v <= 1 then PlaceHere(Unturn(u, v)) end
+    if u >= 0 and u <= 1 and v >= 0 and v <= 1 then
+      if IsAltKeyDown() then Calibrate(Unturn(u, v)) else PlaceHere(Unturn(u, v)) end
+    end
   end)
 
   for i = 1, 4 do
@@ -680,6 +810,31 @@ function O.Create(parent)
     t:Hide()
     tabs[i] = t
   end
+
+  you = CreateFrame("Frame", nil, art)
+  you:SetSize(26, 26)
+  you:SetFrameLevel(art:GetFrameLevel() + 12)
+  youArrow = you:CreateTexture(nil, "OVERLAY")
+  youArrow:SetAllPoints()
+  youArrow:SetTexture(MEDIA .. "arrow")
+  youArrow:SetVertexColor(1, 0.85, 0.2)
+  you:Hide()
+
+  O.locBtn = UI.Button(pane, 64, 20, "Locate")
+  local lb = O.locBtn
+  lb:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -74, -6)
+  lb:SetFrameLevel(pane:GetFrameLevel() + 20)
+  lb:SetScript("OnClick", function() if ns.ToggleLocate then ns.ToggleLocate() end end)
+  lb:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("You are here")
+    GameTooltip:AddLine("Works out where you are from your distance to far-away flight masters.", C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:AddLine("While it's on, your quest tracking arrow is paused.", C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:AddLine("Each level is lined up once: stand somewhere, Alt-click your spot, then again somewhere far away.", C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:Show()
+  end)
+  lb:HookScript("OnLeave", GameTooltip_Hide)
+  lb:Hide()
 
   O.rotBtn = UI.Button(pane, 64, 20, "Rotate")
   local rb = O.rotBtn
