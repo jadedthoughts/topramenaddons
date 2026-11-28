@@ -469,9 +469,14 @@ end
 -- You are here: run the locator while the window is open in a dungeon with
 -- Locate on; calibration spots per dungeon and level in db.calib.
 ---------------------------------------------------------------------------
+-- the addon's own spots (Data_Calib.lua) plus the player's Alt-clicks
 function ns.Calib(dungeon, floor)
+  local list = {}
+  local built = dungeon and ns.CALIB and ns.CALIB[dungeon] and ns.CALIB[dungeon][floor]
+  for _, p in ipairs(built or {}) do list[#list + 1] = p end
   local d = db and dungeon and db.calib and db.calib[dungeon]
-  return (d and d[floor]) or {}
+  for _, p in ipairs((d and d[floor]) or {}) do list[#list + 1] = p end
+  return list
 end
 function ns.AddCalib(dungeon, floor, pt)
   db.calib = db.calib or {}
@@ -631,7 +636,7 @@ SlashCmdList.TOPRAMENMAP = function(msg)
   elseif msg == "uncalib" then
     local name = CurrentDungeonName()
     if db.calib and name and db.calib[name] then db.calib[name] = nil end
-    print(GOLD .. "Top Ramen Map|r: forgot the You-are-here spots for " .. tostring(name) .. ".")
+    print(GOLD .. "Top Ramen Map|r: forgot your own You-are-here spots for " .. tostring(name) .. " (the addon's built-in ones stay).")
     ns.Overview.UpdateYou()
   elseif msg == "areas" then
     ns.Overview.DumpLearned()
