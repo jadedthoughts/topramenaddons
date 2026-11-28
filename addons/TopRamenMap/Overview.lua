@@ -578,6 +578,7 @@ function O.SetDungeon(name)
     for _, t in ipairs(tabs) do t:Hide() end
     O.rotBtn:Hide()
     O.locBtn:Hide()
+    O.spotBtn:Hide()
     empty:SetText(HEX.muted .. "The dungeon overview needs the " .. HEX.text .. "Forever Dungeon Journal|r"
       .. HEX.muted .. " addon.\nInstall it and enable it, then /reload.|r")
     return
@@ -586,6 +587,7 @@ function O.SetDungeon(name)
   empty:SetShown(data == nil)
   O.rotBtn:SetShown(data ~= nil)
   O.locBtn:SetShown(data ~= nil)
+  O.spotBtn:SetShown(data ~= nil)
   if you then you:Hide() end
   status:SetText(""); status2:SetText("")
   for _, t in ipairs(tabs) do t:Hide() end
@@ -835,6 +837,21 @@ function O.Create(parent)
   end)
   lb:HookScript("OnLeave", GameTooltip_Hide)
   lb:Hide()
+
+  O.spotBtn = UI.Button(pane, 64, 20, "Spots")
+  local sb = O.spotBtn
+  sb:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -142, -6)
+  sb:SetFrameLevel(pane:GetFrameLevel() + 20)
+  sb:SetScript("OnClick", function() if ns.ShowCalib then ns.ShowCalib() end end)
+  sb:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Your You-are-here spots")
+    GameTooltip:AddLine("Shows the spots you've Alt-clicked, ready to copy and send so they can be built into the addon.", C.muted[1], C.muted[2], C.muted[3], true)
+    GameTooltip:AddLine("Same as /trmap calib.", C.muted[1], C.muted[2], C.muted[3])
+    GameTooltip:Show()
+  end)
+  sb:HookScript("OnLeave", GameTooltip_Hide)
+  sb:Hide()
 
   O.rotBtn = UI.Button(pane, 64, 20, "Rotate")
   local rb = O.rotBtn

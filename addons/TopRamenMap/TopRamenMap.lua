@@ -485,6 +485,93 @@ function ns.AddCalib(dungeon, floor, pt)
   table.insert(db.calib[dungeon][floor], pt)
 end
 
+-- your You-are-here spots, written the way Data_Calib.lua holds them, in a box to copy
+local calibBox
+function ns.CalibText()
+  local names = {}
+  for dname in pairs(db.calib or {}) do names[#names + 1] = dname end
+  table.sort(names)
+  local out = {}
+  for _, dname in ipairs(names) do
+    local floors, lvls = db.calib[dname], {}
+    for fl, pts in pairs(floors) do if #pts > 0 then lvls[#lvls + 1] = fl end end
+    table.sort(lvls)
+    if #lvls > 0 then
+      out[#out + 1] = string.format('["%s"] = {', dname)
+      for _, fl in ipairs(lvls) do
+        out[#out + 1] = string.format("  [%d] = {", fl)
+        for _, p in ipairs(floors[fl]) do
+          out[#out + 1] = string.format("    { wx = %.2f, wy = %.2f, wz = %.2f, mx = %.4f, my = %.4f },", p.wx, p.wy, p.wz or 0, p.mx, p.my)
+        end
+        out[#out + 1] = "  },"
+      end
+      out[#out + 1] = "},"
+    end
+  end
+  return #out > 0 and table.concat(out, "\n") or nil
+end
+
+function ns.ShowCalib()
+  local text = ns.CalibText()
+  if not text then
+    print(GOLD .. "Top Ramen Map|r: no levels lined up yet. Turn on Locate, stand still and Alt-click your spot on the map.")
+    if calibBox then calibBox:Hide() end
+    return
+  end
+  if not calibBox then
+    local f = CreateFrame("Frame", "TopRamenMapCalibFrame", UIParent, "BackdropTemplate")
+    UI.Skin(f, UI.C.bg, UI.C.trim, 2, 0.98)
+    f:SetSize(600, 360)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    local title = UI.Text(f, "GameFontNormalLarge", UI.C.gold)
+    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetText("Your You-are-here spots")
+    local hint = UI.Text(f, "GameFontHighlightSmall", UI.C.muted)
+    hint:SetPoint("TOPLEFT", 14, -34)
+    hint:SetPoint("TOPRIGHT", -14, -34)
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Press Ctrl+C to copy, then paste it into a message to build the spots into the addon.")
+    local well = UI.Frame(f, UI.C.well or UI.C.bg, UI.C.trim, 1, 1)
+    well:SetPoint("TOPLEFT", 12, -54)
+    well:SetPoint("BOTTOMRIGHT", -12, 46)
+    local scroll = CreateFrame("ScrollFrame", nil, well, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 8, -8)
+    scroll:SetPoint("BOTTOMRIGHT", -28, 8)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetFontObject(ChatFontNormal)
+    edit:SetWidth(540)
+    edit:SetAutoFocus(false)
+    edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    -- read-only: typing puts the text back
+    edit:SetScript("OnTextChanged", function(self, user)
+      if user and f.text then self:SetText(f.text); self:HighlightText() end
+    end)
+    edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+    scroll:SetScrollChild(edit)
+    f.edit = edit
+    local close = UI.Button(f, 100, 24, CLOSE or "Close", function() f:Hide() end)
+    close:SetPoint("BOTTOMRIGHT", -12, 12)
+    local sel = UI.Button(f, 100, 24, "Select all", function() f.edit:SetFocus(); f.edit:HighlightText() end)
+    sel:SetPoint("RIGHT", close, "LEFT", -8, 0)
+    tinsert(UISpecialFrames, "TopRamenMapCalibFrame")
+    calibBox = f
+  end
+  calibBox.text = text
+  calibBox.edit:SetText(text)
+  calibBox:Show()
+  calibBox:Raise()
+  calibBox.edit:SetFocus()
+  calibBox.edit:HighlightText()
+end
+
 local locTicker, warnedOther, warnedBlocked
 local function OtherLocatorRunning()
   local other = _G.DungeonNavLocator
@@ -623,16 +710,7 @@ SlashCmdList.TOPRAMENMAP = function(msg)
     SetLayout(msg == "stack")
     print(GOLD .. "Top Ramen Map|r layout: " .. (db.stack and "stacked (minimap on top)" or "side by side"))
   elseif msg == "calib" then
-    local any
-    for dname, floors in pairs(db.calib or {}) do
-      for fl, pts in pairs(floors) do
-        for _, p in ipairs(pts) do
-          any = true
-          print(string.format('%s level %d: { wx = %.2f, wy = %.2f, wz = %.2f, mx = %.4f, my = %.4f }', dname, fl, p.wx, p.wy, p.wz or 0, p.mx, p.my))
-        end
-      end
-    end
-    if not any then print(GOLD .. "Top Ramen Map|r: no levels lined up yet.") end
+    ns.ShowCalib()
   elseif msg == "uncalib" then
     local name = CurrentDungeonName()
     if db.calib and name and db.calib[name] then db.calib[name] = nil end
@@ -645,7 +723,7 @@ SlashCmdList.TOPRAMENMAP = function(msg)
     if db.learned then db.learned[name] = nil end
     print(GOLD .. "Top Ramen Map|r: forgot the areas you placed in " .. tostring(name) .. ". /reload to redraw.")
   elseif msg == "help" then
-    print(GOLD .. "Top Ramen Map|r: /trmap (open/close), /trmap auto, /trmap reset, /trmap stack | side (layout), /trmap newrun, /trmap areas (list placed areas), /trmap forget (this dungeon's placed areas), /trmap calib (list You-are-here spots), /trmap uncalib (this dungeon's spots)")
+    print(GOLD .. "Top Ramen Map|r: /trmap (open/close), /trmap auto, /trmap reset, /trmap stack | side (layout), /trmap newrun, /trmap areas (list placed areas), /trmap forget (this dungeon's placed areas), /trmap calib (copy your You-are-here spots; also the Spots button), /trmap uncalib (this dungeon's spots)")
   else
     frame:SetShown(not frame:IsShown())
   end
