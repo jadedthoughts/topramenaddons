@@ -7,7 +7,7 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "0.3.0"
+ns.VERSION = "0.3.1"
 ns.AH_CUT = 0.95        -- the auction house keeps 5% of a sale
 local HISTORY_MAX = 50  -- sessions kept per character
 

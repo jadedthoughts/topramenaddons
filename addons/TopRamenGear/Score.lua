@@ -185,7 +185,7 @@ local GIS = {
   ITEM_MOD_CRIT_RATING_SHORT = "crit", ITEM_MOD_CRIT_MELEE_RATING_SHORT = "crit", ITEM_MOD_HASTE_RATING_SHORT = "haste", ITEM_MOD_HASTE_MELEE_RATING_SHORT = "haste",
   ITEM_MOD_EXPERTISE_RATING_SHORT = "exp", ITEM_MOD_DODGE_RATING_SHORT = "dodge", ITEM_MOD_PARRY_RATING_SHORT = "parry", ITEM_MOD_DEFENSE_SKILL_RATING_SHORT = "def",
   ITEM_MOD_SPELL_POWER_SHORT = "sp", ITEM_MOD_SPELL_DAMAGE_DONE_SHORT = "sp", ITEM_MOD_SPELL_HEALING_DONE_SHORT = "heal", ITEM_MOD_HEALTH_SHORT = "hp",
-  ITEM_MOD_MANA_REGENERATION_SHORT = "mp5", ITEM_MOD_POWER_REGEN0_SHORT = "mp5",
+  ITEM_MOD_MANA_REGENERATION_SHORT = "mp5", ITEM_MOD_HEALTH_REGEN_SHORT = "hp5", ITEM_MOD_POWER_REGEN0_SHORT = "mp5",
   ITEM_MOD_HIT_SPELL_RATING_SHORT = "shit", ITEM_MOD_CRIT_SPELL_RATING_SHORT = "scrit", ITEM_MOD_HASTE_SPELL_RATING_SHORT = "shaste",
   ITEM_MOD_SPELL_PENETRATION_SHORT = "spen", ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT = "arp",
   RESISTANCE2_NAME = "fireres", RESISTANCE3_NAME = "natureres", RESISTANCE4_NAME = "frostres", RESISTANCE5_NAME = "shadowres", RESISTANCE6_NAME = "arcaneres",
@@ -220,7 +220,8 @@ local TT = {
   { "chance to hit by (%d+)%%", "hit", 10 }, { "critical strike by (%d+)%%", "crit", 14 }, { "chance to dodge an attack by (%d+)%%", "dodge", 12 },
   { "damage and healing done by magical spells and effects by up to (%d+)", "sp" },
   { "damage done by magical spells and effects by up to (%d+)", "sp" }, { "spell power by (%d+)", "sp" },
-  { "^equip: restores (%d+) mana per 5 sec", "mp5" }, { "(%d+) mana every 5 sec", "mp5" },
+  { "^equip: restores (%d+) mana per 5 sec", "mp5" }, { "restores (%d+) health per 5 sec", "hp5" },
+  { "(%d+) health every 5 sec", "hp5" }, { "(%d+) mana every 5 sec", "mp5" },
   { "^%+(%d+) (%a+) resistance$", "res" },
   -- 1.21: Feral skill (weapon skill in Cat and Bear Form) and armor penetration
   { "increased feral combat %+(%d+)", "wskill" }, { "feral combat skill by (%d+)", "wskill" },
@@ -281,6 +282,8 @@ ns.DruidSlot = ns.ClassSlot
 
 local cache, recheck = {}, {}
 function ns.ClearCache() wipe(cache) end
+-- 1.26.5: read one item again now (its first read may have come before the game sent its stats)
+function ns.ItemStatsFresh(link) cache[link] = nil; recheck[link] = true; return ns.ItemStats(link) end
 function ns.ItemStatsKnownBad(link) return cache[link] == false end
 
 -- Exact stats of an item link, or nil (not loaded yet / not Druid gear).
@@ -303,6 +306,22 @@ function ns.ItemStats(link)
   end
   local fx, pending = {}, false
   local lines = ns.tooltipLines("link", link) or {}
+  -- 1.25.0: bind type and profession requirements ("Requires Engineering (250)"), for crafted items
+  local bop, reqProf, reqSkill, unique, classes
+  for _, line in ipairs(lines) do
+    local l = line:lower()
+    if l == "binds when picked up" then bop = true end
+    -- 1.26.1: "Unique" / "Unique-Equipped": you can't wear two (matters for rings and trinkets)
+    if l == "unique" or l:find("^unique%-equipped") then unique = true end
+    -- 1.26.7: "Classes: Rogue" (or several): only those classes can wear it
+    local cl = l:match("^classes: (.+)$")
+    if cl then
+      classes = {}
+      for c in cl:gmatch("[^,]+") do classes[(c:gsub("^%s+", ""):gsub("%s+$", ""):gsub(" ", ""))] = true end
+    end
+    local pn, pr = line:match("^Requires ([%a ]-) %((%d+)%)$")
+    if pn and not reqProf then reqProf, reqSkill = pn, tonumber(pr) end
+  end
   -- 1.21.2: the weapon's own speed ("Speed 2.90"), for proc chances; from "94 - 141 Damage" / DPS if missing
   local spd, dlo, dhi
   for _, line in ipairs(lines) do
@@ -355,13 +374,15 @@ function ns.ItemStats(link)
     spd = math.floor((tonumber(dlo) + tonumber(dhi)) / 2 / (st.wdps or st.rwdps) * 100 + 0.5) / 100
   end
   local id = tonumber(link:match("item:(%d+)"))
-  local it = { id = id, link = link, name = name, spd = spd, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
+  local it = { id = id, link = link, name = name, spd = spd, bop = bop, reqProf = reqProf, reqSkill = reqSkill, unique = unique, classes = classes, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
                loc = equipLoc, cls = classID, sub = subclassID }
   -- weapons and anything with an effect line get read again shortly, in case part of the text was still loading;
   -- after that the result is kept
-  if pending then return it end
+  -- 1.24.2: marked, so lists that keep their results (the AH tab) know to work it out again
+  if pending then it.pending = true; return it end
   if not recheck[link] and (slot == "weapon2h" or slot == "weapon1h" or #fx > 0 or slot == "trinket") then
     recheck[link] = true
+    it.provisional = true
     cache[link] = it
     if C_Timer then C_Timer.After(2, function() cache[link] = nil; if ns.RefreshWindow then ns.RefreshWindow() end end) end
     return it
@@ -519,6 +540,10 @@ function ns.Weights(mode)
     if tal[k] then x = x * (1 + tal[k]) end
     out[k] = x
   end
+  -- 1.23.1: health per 5 sec ("Restores 9 Health per 5 sec.") wasn't counted at all. Worth a quarter of a
+  -- point of Stamina per point (9 every 5 sec is about 2 Stamina's worth in a fight, more between pulls),
+  -- so it follows the Stamina weight, Tank focus and talents included. Your own hp5 weight wins if you set one.
+  if out.hp5 == nil then out.hp5 = 0.25 * (out.sta or 0) end
   -- Agility is worth what it does at your level (Forever's character sheet, level 32 Bear:
   -- 112 Agility = 9.8% crit and 9.8% dodge, 224 armor, and 1 attack power each in Cat Form)
   if ns.IsCaster(mode) then

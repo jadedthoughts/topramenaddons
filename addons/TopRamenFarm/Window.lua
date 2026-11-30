@@ -185,6 +185,14 @@ local function rowTooltip(row)
         GameTooltip:AddLine("No auction price yet. Scan the auction house with Top Ramen Crafting (or Auctionator) to compare.", 0.72, 0.68, 0.61, true)
       end
     end
+    if tab == "bags" then
+      GameTooltip:AddLine(" ")
+      if ns.isKeep(d.id) then
+        GameTooltip:AddLine("Marked Don't sell. Right-click to clear it.", 0.97, 0.44, 0.44, true)
+      else
+        GameTooltip:AddLine("Right-click to mark it Don't sell.", 0.72, 0.68, 0.61, true)
+      end
+    end
   elseif d.kind == "money" then
     GameTooltip:AddLine("Coin looted")
     GameTooltip:AddLine("Gold, silver and copper you looted straight from corpses and chests. Counts the same either way you sell.", 1, 1, 1, true)
@@ -253,7 +261,11 @@ local function getRow(i)
   r:SetScript("OnClick", function(self, button)
     local d = self.data
     if not d then return end
-    if d.kind == "item" and IsModifiedClick and IsModifiedClick("CHATLINK") and d.link then
+    if d.kind == "item" and button == "RightButton" and tab == "bags" then
+      ns.setKeep(d.id, not ns.isKeep(d.id))
+      ns.Refresh(false)
+      if GameTooltip:IsOwned(self) then rowTooltip(self) end
+    elseif d.kind == "item" and IsModifiedClick and IsModifiedClick("CHATLINK") and d.link then
       if ChatEdit_InsertLink then ChatEdit_InsertLink(d.link) end
     elseif d.kind == "history" then
       if button == "RightButton" and IsShiftKeyDown() then
@@ -268,7 +280,8 @@ local function getRow(i)
   return r
 end
 
-local function sellToText(v)
+local function sellToText(v, keep)
+  if keep then return HX.red .. "Don't|r" end
   if not v then return HX.dim .. "...|r" end
   if v.sellTo == "ah" then return HX.gold .. "AH|r" end
   if v.sellTo == "vendor" then return "|cff9fd3ffVendor|r" end
@@ -283,7 +296,9 @@ local function lootSortValue(e, key)
   if key == "vEach" then return v.vendor
   elseif key == "vTot" then return v.vendor * e.n
   elseif key == "aEach" then return v.ahNet or -1
-  elseif key == "to" then return (v.sellTo == "ah" and 2) or (v.sellTo == "vendor" and 1) or 0
+  elseif key == "to" then
+    if tab == "bags" and ns.isKeep(e.id) then return -1 end
+    return (v.sellTo == "ah" and 2) or (v.sellTo == "vendor" and 1) or 0
   end
   return v.best * e.n -- "best"
 end
@@ -427,7 +442,7 @@ local function drawRows(list)
         else
           r.cells[5]:SetText(HX.dim .. "...|r")
         end
-        r.cells[1]:SetText(sellToText(v))
+        r.cells[1]:SetText(sellToText(v, tab == "bags" and ns.isKeep(d.id)))
       end
     end
     r:Show()
@@ -667,7 +682,7 @@ function ns.Refresh(full)
   local ids, allTicked = {}, true
   if tab == "bags" then
     for _, d in ipairs(list) do
-      if d.kind == "item" and d.value then
+      if d.kind == "item" and d.value and not ns.isKeep(d.id) then
         ids[#ids + 1] = d.id
         if not ns.isVendorPick(d.id) then allTicked = false end
       end
@@ -883,7 +898,7 @@ local function build()
   W.checkAll:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:AddLine(self:GetChecked() and "Untick everything" or "Tick everything")
-    GameTooltip:AddLine("Ticks or clears every item in this list for Vendor items.", 1, 1, 1, true)
+    GameTooltip:AddLine("Ticks or clears every item in this list for Vendor items. Items marked Don't sell are skipped; you can still tick those one by one.", 1, 1, 1, true)
     GameTooltip:Show()
   end)
   W.checkAll:SetScript("OnLeave", function() GameTooltip:Hide() end)

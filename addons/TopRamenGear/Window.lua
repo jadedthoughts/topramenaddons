@@ -189,6 +189,15 @@ function ns.Analyse(mode)
       r.same = same
     end
   end
+  -- 1.24.1: a close call isn't an upgrade. Under CLOSE_CALL points the two are about the same, and the
+  -- scores can even flip once you swap (armor and health change what the next point of armor is worth),
+  -- so it's shown as "about the same", not counted, and Equip best leaves it alone.
+  for _, r in ipairs(rows) do
+    if not r.same then
+      local d = r.pair and r.pairGain or ((r.bestS or 0) - (r.curS or 0))
+      if d < ns.CLOSE_CALL then r.same, r.close = true, d end
+    end
+  end
   return rows, waiting
 end
 
@@ -347,6 +356,8 @@ local C, HX = UI.C, UI.HEX
 local W, H, ROWH = 780, 640, 40
 local HEAD_H, FOOT_H = 58, 34
 local win, rowsUI = nil, {}
+ns.CLOSE_CALL = 1.0 -- points: a smaller gain counts as "about the same"
+local pairUI = {} -- 1.24.0: the bracket that joins a ring or trinket pair across its two rows
 
 local function fmt(d)
   if not d or math.abs(d) < 0.05 then return HX.dim .. "±0|r" end
@@ -480,6 +491,7 @@ local function render()
   local gp = win.gearPage
   if not ns.isDruid then
     for _, r in ipairs(rowsUI) do r:Hide() end
+    for _, p in ipairs(pairUI) do p:Hide() end
     gp.sumValue:SetText(HX.muted .. "Druids and Hunters for now|r")
     win.footer:SetText("Top Ramen scores Druid (all four specs) and Hunter (all three) gear for now. More classes are planned.")
     return
@@ -496,15 +508,43 @@ local function render()
   end
   -- a ring or trinket swap shows on two rows but counts once
   local pairSeen = {}
+  -- 1.24.0: rings and trinkets are shown as a pair: if either ring changes, both rows show the best pair
+  -- (the new one starred, the one you keep marked "keep"), joined by one bracket with one gain
+  local groups, order = {}, {}
+  for i, r in ipairs(rows) do
+    if r.pair then
+      local key = r.label:gsub(" %d$", "")
+      if not groups[key] then groups[key] = { rows = {} }; order[#order + 1] = key end
+      local gr = groups[key]
+      gr.rows[#gr.rows + 1] = i
+      if not r.same then gr.changed = true end
+    end
+  end
   for i, r in ipairs(rows) do
     local ui = rowsUI[i]
     ui:Show()
     ui.label:SetText(r.label)
     local hasCur = (r.cur[1] or r.cur[2]) and true or false
-    if r.same then
+    local gr = r.pair and groups[(r.label:gsub(" %d$", ""))]
+    if gr and gr.changed then
+      local keep = r.same
+      setCell(ui.cur, r.cur, { border = (hasCur and not keep) and "red" or nil, strike = hasCur and not keep })
+      ui.best:Show()
+      if keep then
+        setCell(ui.best, r.best, { prefix = HX.dim .. "keep  |r" })
+      else
+        setCell(ui.best, r.best, { glow = true, star = true })
+      end
+      ui.bestNote:SetText("")
+      ns.RowStyle(ui, "gold")
+      ui.bar:Hide(); ui.gain:SetText("")
+      if not pairSeen[(r.label:gsub(" %d$", ""))] then upgrades = upgrades + 1 end
+      pairSeen[(r.label:gsub(" %d$", ""))] = true
+    elseif r.same then
       setCell(ui.cur, r.cur)
       ui.best:Hide()
-      ui.bestNote:SetText(hasCur and (HX.dim .. "best you have|r") or (HX.dim .. "nothing to wear here|r"))
+      ui.bestNote:SetText(r.close and (HX.dim .. "about the same as ") .. itemText(r.best) .. HX.dim .. string.format(" (%+.1f)|r", r.close)
+        or hasCur and (HX.dim .. "best you have|r") or (HX.dim .. "nothing to wear here|r"))
       ns.RowStyle(ui, nil)
       ui.bar:Hide(); ui.gain:SetText("")
     else
@@ -519,12 +559,50 @@ local function render()
       local d3 = r.pair and r.pairGain3 or (r.bestS3 - r.curS3)
       local t = fmt(r.d1)
       if mode == "bear" and ns.db.showBear3 then t = t .. HX.dim .. " · 3t |r" .. fmt(d3) end
-      if r.pair then t = t .. HX.dim .. " pair|r" end
       ui.gain:SetText(t)
       ui.bar:Show(); ui.bar:SetValue(r.d1 / maxG)
     end
   end
   for i = #rows + 1, #rowsUI do rowsUI[i]:Hide() end
+  -- the pair brackets: a gold "]" from the first row to the second, with the pair's one gain beside it
+  local np = 0
+  for _, key in ipairs(order) do
+    local gr = groups[key]
+    local a, b = gr.rows[1], gr.rows[#gr.rows]
+    if gr.changed and a ~= b then
+      np = np + 1
+      local P = pairUI[np]
+      local u1, u2 = rowsUI[a], rowsUI[b]
+      if not P then
+        P = CreateFrame("Frame", nil, u1:GetParent())
+        local function gold(tex) tex:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.9) end
+        P.line = P:CreateTexture(nil, "OVERLAY"); gold(P.line); P.line:SetWidth(2)
+        P.line:SetPoint("TOPLEFT"); P.line:SetPoint("BOTTOMLEFT")
+        P.t1 = P:CreateTexture(nil, "OVERLAY"); gold(P.t1); P.t1:SetSize(8, 2)
+        P.t1:SetPoint("TOPRIGHT", P.line, "TOPLEFT", 0, 0)
+        P.t2 = P:CreateTexture(nil, "OVERLAY"); gold(P.t2); P.t2:SetSize(8, 2)
+        P.t2:SetPoint("BOTTOMRIGHT", P.line, "BOTTOMLEFT", 0, 0)
+        P.bar = UI.Bar(P, 56); P.bar:SetPoint("LEFT", P, "LEFT", 12, 7)
+        P.gain = UI.Text(P, "GameFontHighlight"); P.gain:SetPoint("LEFT", P.bar, "RIGHT", 8, 0)
+        P.cap = UI.Text(P, "GameFontHighlightSmall", C.gold); P.cap:SetPoint("TOPLEFT", P.bar, "BOTTOMLEFT", 0, -5)
+        pairUI[np] = P
+      end
+      P:SetFrameLevel(u2:GetFrameLevel() + 5)
+      P:ClearAllPoints()
+      P:SetPoint("TOP", u1, "TOP", 0, -(ROWH - 4) / 2)
+      P:SetPoint("BOTTOM", u2, "BOTTOM", 0, (ROWH - 4) / 2)
+      P:SetPoint("LEFT", u1.bar, "LEFT", -12, 0)
+      P:SetPoint("RIGHT", u1, "RIGHT", -6, 0)
+      local r = rows[a]
+      local t = fmt(r.pairGain)
+      if mode == "bear" and ns.db.showBear3 then t = t .. HX.dim .. " · 3t |r" .. fmt(r.pairGain3) end
+      P.gain:SetText(t)
+      P.bar:SetValue(math.max(0, r.pairGain) / maxG)
+      P.cap:SetText("best " .. key:lower() .. " pair")
+      P:Show()
+    end
+  end
+  for i = np + 1, #pairUI do pairUI[i]:Hide() end
   gp.equip:SetEnabled(upgrades > 0)
   gp.equip.label:SetText(upgrades > 0 and "Equip best" or "All equipped")
   gp.equip.label:SetTextColor(upgrades > 0 and C.text[1] or C.muted[1], upgrades > 0 and C.text[2] or C.muted[2], upgrades > 0 and C.text[3] or C.muted[3])
@@ -558,7 +636,11 @@ local pending = false
 ns.RefreshWindow = function()
   if not win or not win:IsShown() or pending then return end
   pending = true
-  C_Timer.After(0.3, function() pending = false; render(); if ns.RenderDungeons then ns.RenderDungeons() end; if ns.RenderAH then ns.RenderAH() end end)
+  C_Timer.After(0.3, function()
+    pending = false; render()
+    if ns.RenderDungeons then ns.RenderDungeons() end; if ns.RenderAH then ns.RenderAH() end
+    if ns.RenderCrafted then ns.RenderCrafted() end; if ns.RenderHunt then ns.RenderHunt() end
+  end)
 end
 
 local function buildHeader(f, showTab)
@@ -593,13 +675,23 @@ local function buildHeader(f, showTab)
   close:SetPoint("RIGHT", -8, 0)
   close:SetScript("OnClick", function() f:Hide() end)
   -- tabs
-  local tabs, x = {}, -48
-  for _, t in ipairs({ { "settings", "Settings", 84 }, { "ah", "AH", 52 }, { "dungeons", "Dungeons", 88 }, { "gear", "Gear", 64 } }) do
-    local b = UI.Pill(head, t[3], 30, t[2], nil, function() showTab(t[1]) end)
-    b:SetPoint("RIGHT", x, 0)
-    x = x - t[3] - 4
-    tabs[t[1]] = b
+  -- 1.25.0: Gear, Dungeons, Crafted, AH, Hunt List, Settings (Crafted hidden when "Show crafted items" is off)
+  local tabs = {}
+  local ORDER_T = { { "settings", "Settings", 76 }, { "hunt", "Hunt List", 80 }, { "ah", "AH", 44 },
+    { "crafted", "Crafted", 72 }, { "dungeons", "Dungeons", 82 }, { "gear", "Gear", 54 } }
+  for _, t in ipairs(ORDER_T) do
+    tabs[t[1]] = UI.Pill(head, t[3], 30, t[2], nil, function() showTab(t[1]) end)
   end
+  function tabs.Layout()
+    local x = -48
+    for _, t in ipairs(ORDER_T) do
+      local b = tabs[t[1]]
+      local show = t[1] ~= "crafted" or ns.db.showCrafted ~= false
+      b:SetShown(show)
+      if show then b:ClearAllPoints(); b:SetPoint("RIGHT", x, 0); x = x - t[3] - 4 end
+    end
+  end
+  tabs.Layout()
   -- the AH tab is greyed out (and can't be clicked) unless the auction house is open
   local ah = tabs.ah
   function ah:SetUsable(on)
@@ -653,18 +745,24 @@ local function build()
   local sp = CreateFrame("Frame", nil, f); sp:SetAllPoints(); sp:Hide(); f.settingsPage = sp
   local dp = CreateFrame("Frame", nil, f); dp:SetAllPoints(); dp:Hide(); f.dungeonPage = dp
   local ap = CreateFrame("Frame", nil, f); ap:SetAllPoints(); ap:Hide(); f.ahPage = ap
+  local cp = CreateFrame("Frame", nil, f); cp:SetAllPoints(); cp:Hide(); f.craftedPage = cp
+  local hp = CreateFrame("Frame", nil, f); hp:SetAllPoints(); hp:Hide(); f.huntPage = hp
 
   local tabs
   local function showTab(name)
     -- the AH tab only while the auction house is open
     if name == "ah" and not (ns.AHOpen and ns.AHOpen()) then name = "gear" end
+    if name == "crafted" and ns.db.showCrafted == false then name = "gear" end
     ns.db.windowTab = name
     gp:SetShown(name == "gear"); sp:SetShown(name == "settings"); dp:SetShown(name == "dungeons"); ap:SetShown(name == "ah")
+    cp:SetShown(name == "crafted"); hp:SetShown(name == "hunt")
     f.specs:SetShown(name ~= "settings")
-    for k, b in pairs(tabs) do b:SetActive(k == name, C.gold) end
+    for k, b in pairs(tabs) do if type(b) == "table" and b.SetActive then b:SetActive(k == name, C.gold) end end
     if name == "gear" then render()
     elseif name == "dungeons" then ns.RenderDungeons()
     elseif name == "ah" then ns.RenderAH()
+    elseif name == "crafted" then ns.RenderCrafted()
+    elseif name == "hunt" then ns.RenderHunt()
     else ns.RefreshSettings(); f.footer:SetText("Every setting is saved between sessions · /trg help lists the slash commands") end
   end
   f.showTab = showTab
@@ -676,12 +774,15 @@ local function build()
   f.specs = UI.SpecSwitcher(f, function(m)
     ns.db.windowMode = m
     render(); if ns.RenderDungeons then ns.RenderDungeons() end; if ns.RenderAH then ns.RenderAH() end
+    if ns.RenderCrafted then ns.RenderCrafted() end; if ns.RenderHunt then ns.RenderHunt() end
   end)
   f.specs:SetPoint("TOPLEFT", 16, -(HEAD_H + 12))
 
   ns.BuildSettings(sp)
   f.dungeonLayout = ns.BuildDungeons(dp, W, makeCell, f.specs)
   f.ahLayout = ns.BuildAH(ap, f.specs)
+  f.craftedLayout = ns.BuildCrafted(cp, f.specs)
+  f.huntLayout = ns.BuildHunt(hp, f.specs)
 
   -- summary at the top right of the Gear tab
   gp.sumValue = UI.Text(gp, "GameFontNormalLarge")
@@ -737,7 +838,7 @@ local function build()
     local function at(h, x) h:ClearAllPoints(); h:SetPoint("TOPLEFT", 16 + x, -TOP) end
     at(heads.slot, 10); at(heads.cur, 86); at(heads.best, 86 + cw); at(heads.gain, 86 + 2 * cw)
   end
-  f.layouts = { layoutGear, f.dungeonLayout, ns.SettingsLayout, f.ahLayout }
+  f.layouts = { layoutGear, f.dungeonLayout, ns.SettingsLayout, f.ahLayout, f.craftedLayout, f.huntLayout }
 
   -- resizing: drag the grip in the bottom-right corner
   f:SetResizable(true)
@@ -785,6 +886,12 @@ function ns.OpenTab(name)
   if win:IsShown() then win.showTab(name) else win:Show() end
 end
 function ns.OpenSettings() ns.OpenTab("settings") end
+
+-- "Show crafted items" changed in Settings: show or hide the Crafted tab
+function ns.CraftedSettingChanged()
+  ns.JobsChanged()
+  if win and win.tabs and win.tabs.Layout then win.tabs.Layout() end
+end
 
 -- the auction house opened or closed: grey out the AH tab or make it usable (leaving it if you were on it)
 function ns.SetAHTab(open)

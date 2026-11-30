@@ -86,7 +86,7 @@ end
 local function levelOK(rl)
   if not within() then return true end
   local lo, hi = range()
-  if lo and rl < lo then return false end
+  if lo and rl > 0 and rl < lo then return false end -- 1.26.14: no level requirement = fine at any level
   if hi and rl > hi then return false end
   return true
 end
@@ -277,7 +277,11 @@ pairs_ = function(mode, hands)
   return out
 end
 
-local function upgrades(mode)
+-- okFn(requiredLevel): the level filter (default: this tab's "Only items within levels"; the Hunt List passes its own)
+-- gainFn: how to score (the Hunt List passes its remembered scores); noPairs: skip the hand pairs
+local function upgrades(mode, okFn, gainFn, noPairs, askMax)
+  okFn = okFn or levelOK
+  gainFn = gainFn or ns.Gain
   local d = data()
   local lvl = ns.Level() or 60
   local bySlot, loading = {}, 0
@@ -296,12 +300,16 @@ local function upgrades(mode)
       loading = loading + 1
       -- ask the game for missing items in batches, not thousands at once
       local id = tonumber(code:match("item:(%d+)"))
-      if id and asked < 60 then RequestItem(id); asked = asked + 1 end
+      if id and asked < (askMax or 60) then RequestItem(id); asked = asked + 1 end
     elseif not it then
       if not ns.ItemStatsKnownBad(link) and not GetInfo(link) then loading = loading + 1 end
     else
+      -- 1.24.2: its text (a "Chance on hit" effect) was still loading, or this is the first read of a weapon
+      -- or effect item that gets read again in 2 seconds: count it as loading so the list is worked out
+      -- again. Before, the list kept the first read, e.g. a weapon without its proc (+33.7 vs +107.8).
+      if it.pending or it.provisional then loading = loading + 1 end
       local rl = it.rl or 0
-      local okLevel = levelOK(rl)
+      local okLevel = okFn(rl)
       if okLevel and HAND[it.s] then
         local h = hands[it.name]
         if not h then hands[it.name] = { it = it, p = e.p, n = e.n }
@@ -311,7 +319,7 @@ local function upgrades(mode)
         local key = it.name
         local prev = seen[key]
         if not prev or e.p < prev.p then
-          local g = ns.Gain(it, mode, 1)
+          local g = gainFn(it, mode, 1)
           if g and g > 0.05 then
             local x = { it = it, g = g, p = e.p, n = e.n, later = rl > lvl }
             if prev then x.n = x.n + (prev.n or 0); prev.dead = true end
@@ -344,7 +352,7 @@ local function upgrades(mode)
       out[#out + 1] = { slot = s, list = list }
     end
     -- the pairs go right after the one-hand weapons (or where they would be)
-    if s == "weapon1h" then
+    if s == "weapon1h" and not noPairs then
       local pl = pairs_(mode, hands)
       if #pl > 0 then out[#out + 1] = { slot = "pairs", pairs = pl } end
     end
@@ -352,6 +360,7 @@ local function upgrades(mode)
   return out, loading
 end
 ns.AHUpgrades = upgrades
+ns.AHData = data
 
 -- The list is worked out once and kept until something changes it: a new scan, the spec, the level range,
 -- your gear, level or settings. Working it out happens a bit per frame (no hitch), and while item details
@@ -375,6 +384,8 @@ local function compute(mode, key)
   end)
   local function step()
     if not working then return end
+    -- 1.25.2: paused while the AH tab isn't on screen (window closed or another tab); carries on when it's back
+    if page and not page:IsVisible() then C_Timer.After(0.5, step); return end
     local ok, err = coroutine.resume(working)
     if not ok then working = nil; resultKey = key; say("AH list error: " .. tostring(err)); return end
     if coroutine.status(working) == "dead" then

@@ -96,6 +96,8 @@ local function dungeonItems(name)
   return out, hidden
 end
 
+ns.DungeonItems = dungeonItems -- 1.25.0: for the Hunt List
+
 -- the dungeon's upgrades for you, best first
 function ns.DungeonHunt(name, mode)
   local lvl = ns.Level() or 60

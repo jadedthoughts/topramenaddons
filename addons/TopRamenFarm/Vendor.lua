@@ -25,6 +25,20 @@ function ns.setVendorPick(id, on)
   if id then ns.vendorPicks()[id] = on and true or nil end
 end
 
+-- items marked "Don't sell" (right-click in the list), saved per character: [itemID] = true.
+-- Just a label: you can still tick and sell them, but you're reminded before you do.
+function ns.isKeep(id)
+  local c = ns.char()
+  return id and c.keep and c.keep[id] or false
+end
+function ns.setKeep(id, on)
+  if not id then return end
+  local c = ns.char()
+  c.keep = c.keep or {}
+  c.keep[id] = on and true or nil
+  if on then ns.setVendorPick(id, false) end -- marking it Don't sell also unticks it
+end
+
 -- should the item in this bag slot be sold? only if you ticked it (and a vendor will buy it)
 local function pick(bag, slot)
   local id, count, _, bound, noValue = ns.slotInfo(bag, slot)
@@ -111,7 +125,12 @@ function ns.VendorPrompt()
     if ns.ShowTab then ns.ShowTab("bags") end
     return
   end
+  local kept = {}
+  for _, e in ipairs(list) do if ns.isKeep(e.id) then kept[e.id] = true end end
+  local nKept = 0
+  for _ in pairs(kept) do nKept = nKept + 1 end
   StaticPopup_Show("TOPRAMENFARM_VENDOR", "Sell the " .. plural(#list, "stack") .. " you ticked to this merchant for " .. ns.coins(total) .. "?" ..
+    (nKept > 0 and ("\n\n|cfff87171Includes " .. plural(nKept, "item") .. " you marked Don't sell.|r") or "") ..
     (#list > 12 and "\n\nThe merchant's Buyback tab only holds your last 12 sales." or ""))
 end
 
@@ -127,7 +146,8 @@ function ns.VendorTooltip(self)
     table.sort(list, function(a, b) return a.value.vendor * a.n > b.value.vendor * b.n end)
     for k = 1, math.min(#list, 12) do
       local e = list[k]
-      GameTooltip:AddDoubleLine((e.link or ("item " .. e.id)) .. (e.n > 1 and (" x" .. e.n) or ""), ns.coins(e.value.vendor * e.n), 1, 1, 1, 1, 1, 1)
+      GameTooltip:AddDoubleLine((e.link or ("item " .. e.id)) .. (e.n > 1 and (" x" .. e.n) or "") ..
+        (ns.isKeep(e.id) and "  |cfff87171Don't sell|r" or ""), ns.coins(e.value.vendor * e.n), 1, 1, 1, 1, 1, 1)
     end
     if #list > 12 then GameTooltip:AddLine("...and " .. (#list - 12) .. " more", 0.72, 0.68, 0.61) end
   end

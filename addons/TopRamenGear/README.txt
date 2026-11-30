@@ -20,6 +20,22 @@ comes from. Loot lists come live from the DungeonJournal addon (needs it enabled
 Filters: "Usable within 5 levels" hides items you can't wear soon, and "Also show items
 that aren't upgrades". Choose which start turned on (and how many levels) in Settings.
 
+The Crafted tab: every crafted item that beats what you're wearing, best first, with its
+profession. Bind on Pickup items only show if you have that profession; items that need a
+profession to wear (like Engineering goggles) only if you have the skill; Bind on Equip
+items always (a crafter can make them for you). "You can craft this" means you have the
+profession and know the recipe: open each profession window once so Gear can read your
+recipes. Crafted item list from WoWSims Forever. Turn it off with "Show crafted items" in
+Settings.
+
+The Hunt List tab: the 5 biggest upgrades for each slot from every dungeon, your last
+auction house scan and crafting, within the level range you set (starts at your level
+minus 5 to plus 5). Each item shows where it comes from; tick From: Dungeons / AH / Crafted
+to choose. Click the Hunt List box to scan (a few seconds, with a progress bar like the AH
+box); the list is then saved and stays as it is until you scan again, so it costs nothing in
+the meantime. Each spec keeps its own list. A yellow note says when it's out of date (gear,
+level range, sources or a newer AH scan). Works anywhere: it reads the saved AH scan.
+
 The Settings tab (or /trg settings) has every option as a checkbox, slider or button:
 tooltip lines, Bear focus, caps, and the Export gear / Export dungeon loot buttons.
 

@@ -311,7 +311,7 @@ function ns.BuildSettings(p)
   end
 
   -- Dungeons tab defaults
-  local c3 = card(content, "Dungeons tab and party loot", 154)
+  local c3 = card(content, "Dungeons, Crafted and party loot", 182)
   local within = check(c3, "dgWithinDefault", "Start with \"Usable within\" turned on, for", 14, -36)
   local lv = capRow(c3, "dgWithinLevels", "levels", -36)
   -- the number box follows the checkbox text, with "levels" after it
@@ -319,6 +319,9 @@ function ns.BuildSettings(p)
   lv.__label:ClearAllPoints(); lv.__label:SetPoint("LEFT", lv, "RIGHT", 6, 0)
   check(c3, "dgShowAllDefault", "Start with \"Show non-upgrades\" turned on", 14, -64)
   check(c3, "dgMineDefault", "Start with \"Only what I can get\" turned on (hides other faction / class rewards)", 14, -92)
+  -- 1.25.0: crafted items (the Crafted tab, and crafted items in the Hunt List)
+  check(c3, "showCrafted", "Show crafted items (the Crafted tab and the Hunt List)", 14, -148,
+    function() if ns.CraftedSettingChanged then ns.CraftedSettingChanged() end end)
   local rc = check(c3, "rollCompare", "Party loot window: compare loot rolls with party members who have Top Ramen Gear", 14, -120,
     function() if ns.RefreshRolls then ns.RefreshRolls() end end)
   local rt = UI.Button(c3, 70, 22, "Test", function() if ns.RollTest then ns.RollTest() end end,

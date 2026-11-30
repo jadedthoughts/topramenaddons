@@ -80,6 +80,11 @@ end
 ---------------------------------------------------------------------------
 -- Returns {old = {items}, new = {items}, base = totals, note = text} for the best way to wear the item.
 local function plan(it, mode)
+  -- 1.26.7: an item for other classes only ("Classes: Rogue") isn't an upgrade for you
+  if it.classes then
+    local me = (ns.PlayerClass and ns.PlayerClass() or ""):lower()
+    if not it.classes[me] then return nil, "not for your class" end
+  end
   local g = gear()
   local s = it.s
   if s == "weapon2h" then
@@ -100,6 +105,16 @@ local function plan(it, mode)
   if not slots then return nil end
   if #slots == 1 then
     return { old = { g[slots[1]] }, new = { it }, base = baseWithout({ [slots[1]] = true }) }
+  end
+  -- 1.26.1: a unique item you already wear in one of the two slots can only go in that slot
+  -- (you can't wear two): compare it with that copy, not with your other ring or trinket
+  if it.unique and it.id then
+    for _, slot in ipairs(slots) do
+      local cur = g[slot]
+      if cur and cur.id == it.id then
+        return { old = { cur }, new = { it }, base = baseWithout({ [slot] = true }), slot = slot, note = "you already wear one" }
+      end
+    end
   end
   -- rings and trinkets: replace whichever of the two is worse for this mode
   local best
@@ -234,6 +249,8 @@ function ns.Command(msg)
     say("/trg party - who in your group has Gear (for the party loot window)")
     say("/trg rolltest - try the party loot window with an item from your bags")
     say("/trg rolltest party [item link] - send a test roll your whole group sees")
+    say("/trg why [item link or crafted item name] - how the Hunt List scan sees one item")
+    say("/trg missing - the items the last Hunt List scan never got")
     say("/trg hitcap <percent> - your own hit cap (now " .. ns.CapValue("capHit") .. "%; sets caps to Custom)")
     return true
   elseif cmd == "usetalents" then
@@ -296,6 +313,10 @@ function ns.Command(msg)
   elseif cmd == "rolltest" then
     if ns.RollTest then ns.RollTest(ns.rawSlash or msg) end
     return true
+  elseif cmd == "missing" then
+    if ns.HuntMissing then ns.HuntMissing() end
+  elseif cmd == "why" then
+    if ns.HuntWhy then ns.HuntWhy(arg) end
   elseif cmd == "hitcap" then
     local n = tonumber(arg)
     if n then db.capHit = math.max(0, n); db.capTarget = "custom"; if ns.ClearScores then ns.ClearScores() end end
