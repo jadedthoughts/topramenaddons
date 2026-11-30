@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="TOPRAMENACA_OPEN" header="TOPRAMENACA" category="ADDONS">
+    TopRamenACA_TRLaunch()
+  </Binding>
+</Bindings>
