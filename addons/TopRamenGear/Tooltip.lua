@@ -62,7 +62,7 @@ local function gear()
   return equipped
 end
 ns.Gear = gear
-function ns.MarkGearDirty() equippedDirty = true end
+function ns.MarkGearDirty() equippedDirty = true; if ns.HybridDirty then ns.HybridDirty() end end
 
 -- stat totals of everything worn except the given slots (for hit/expertise/defense caps)
 local baseWithout
@@ -244,6 +244,7 @@ function ns.Command(msg)
     say("/trg loot - export dungeon loot for the website")
     say("/trg tip - turn the tooltip lines on or off (now " .. onOff(db.tooltip) .. ")")
     say("/trg bear, /trg cat, /trg balance, /trg resto - show or hide that line (now Bear " .. onOff(db.showBear) .. ", Cat " .. onOff(db.showCat) .. ", Balance " .. onOff(db.showBalance) .. ", Restoration " .. onOff(db.showResto) .. ")")
+    say("/trg hybrid - show or hide the Feral Hybrid line (now " .. onOff(db.showHybrid) .. "); /trg mix <0 to 100> - how much of Hybrid is Cat (now " .. (db.hybridCat or 50) .. "%)")
     say("/trg 3t - show or hide the Bear 3-target score (now " .. onOff(db.showBear3) .. ")")
     say("/trg focus <-100 to 100> - Bear focus, survival (-) to threat (+) (now " .. (db.bearFocus or 0) .. ")")
     say("/trg party - who in your group has Gear (for the party loot window)")
@@ -284,6 +285,15 @@ function ns.Command(msg)
     db.showBear = not db.showBear; say("Bear line " .. onOff(db.showBear)); return true
   elseif cmd == "cat" then
     db.showCat = not db.showCat; say("Cat line " .. onOff(db.showCat)); return true
+  elseif cmd == "hybrid" then
+    db.showHybrid = not db.showHybrid; say("Hybrid line " .. onOff(db.showHybrid)); if ns.RefreshWindow then ns.RefreshWindow() end; return true
+  elseif cmd == "mix" then
+    local n = tonumber(arg)
+    if not n then say("Hybrid mix is " .. (db.hybridCat or 50) .. "% Cat, " .. (100 - (db.hybridCat or 50)) .. "% Bear. Use /trg mix 0 (all Bear) to 100 (all Cat).") return true end
+    db.hybridCat = math.max(0, math.min(100, math.floor(n / 10 + 0.5) * 10))
+    say("Hybrid mix set to " .. db.hybridCat .. "% Cat, " .. (100 - db.hybridCat) .. "% Bear")
+    if ns.ClearScores then ns.ClearScores() end
+    return true
   elseif cmd == "balance" then
     db.showBalance = not db.showBalance; say("Balance line " .. onOff(db.showBalance)); return true
   elseif cmd == "preview" then

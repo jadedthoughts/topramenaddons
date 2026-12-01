@@ -478,6 +478,10 @@ function ns.FooterText(mode, extra)
     else parts[#parts + 1] = "Talents not read yet" end
   end
   if mode == "bear" and ns.BearForm then parts[#parts + 1] = ns.BearForm().name end
+  if mode == "hybrid" then
+    local c = (ns.db.hybridCat or 50)
+    parts[#parts + 1] = "Hybrid: " .. (100 - c) .. "% Bear, " .. c .. "% Cat (Settings)"
+  end
   local t = table.concat(parts, " · ")
   if extra then t = t .. "  " .. extra end
   return t

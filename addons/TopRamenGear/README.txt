@@ -36,6 +36,12 @@ box); the list is then saved and stays as it is until you scan again, so it cost
 the meantime. Each spec keeps its own list. A yellow note says when it's out of date (gear,
 level range, sources or a newer AH scan). Works anywhere: it reads the saved AH scan.
 
+Feral Hybrid (new in 1.27): for Druids who swap between Cat and Bear (leveling, off-tanking).
+Pick Hybrid at the top of any tab, or read its line on tooltips. Its score mixes the Cat and
+Bear scores, each counted by how much the item improves that form's gear, so an item that's
+a big Cat upgrade and about even for Bear comes out ahead. The slider under "Feral: Hybrid" in
+Settings (or /trg mix 70) sets how much of your time is Cat: 50 = half and half.
+
 The Settings tab (or /trg settings) has every option as a checkbox, slider or button:
 tooltip lines, Bear focus, caps, and the Export gear / Export dungeon loot buttons.
 
@@ -76,6 +82,8 @@ Options (type /trg help in game):
    /trg tip            tooltip lines on/off
    /trg bear, /trg cat show or hide that line
    /trg 3t             show or hide the Bear 3-target score
+   /trg hybrid         show or hide the Feral Hybrid line
+   /trg mix 70         Hybrid mix: 0 (all Bear) to 100 (all Cat)
    /trg focus 40       Bear focus: -100 (all survival) to 100 (all threat)
    /trg hitcap 8       hit cap in percent
 Settings are saved between sessions.

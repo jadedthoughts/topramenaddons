@@ -49,6 +49,8 @@ ns.DEFAULT_W = {
 local DEFAULTS = {
   tooltip = true,      -- show upgrade lines on item tooltips
   showBear = true, showCat = true,
+  showHybrid = true,   -- Feral Hybrid line: Bear and Cat mixed (1.27.0)
+  hybridCat = 50,      -- Hybrid mix: % Cat (the rest is Bear)
   showBear3 = true,    -- also show the Bear score with Swipe on 3 targets
   showBalance = false, -- Balance line on tooltips (turn on in Settings)
   showResto = false,   -- Restoration line on tooltips (turn on in Settings)
@@ -68,6 +70,7 @@ local DEFAULTS = {
 ns.SPECS = {
   DRUID = { { key = "bear", name = "Bear", long = "Bear Tank", group = "Feral", show = "showBear", color = { 1, 0.49, 0.04 }, tank = true },
             { key = "cat", name = "Cat", long = "Cat DPS", group = "Feral", show = "showCat", color = { 1, 0.82, 0 } },
+            { key = "hybrid", name = "Hybrid", long = "Feral Hybrid", group = "Feral", show = "showHybrid", color = { 0.96, 0.6, 0.85 }, hybrid = true },
             { key = "balance", name = "Balance", long = "Balance", group = "Caster", show = "showBalance", color = { 0.29, 0.66, 1 } },
             { key = "resto", name = "Restoration", long = "Restoration", group = "Healer", show = "showResto", color = { 0.29, 0.87, 0.5 } } },
   HUNTER = { { key = "bm", name = "Beast Mastery", long = "Beast Mastery", group = "Ranged", show = "showBM", color = { 0.67, 0.83, 0.45 } },
@@ -106,7 +109,7 @@ end
 local HUNTER_MODES = { bm = true, mm = true, sv = true }
 ns.HUNTER_MODES = HUNTER_MODES
 -- spec roles: tank, melee, ranged, caster, healer (set on each spec in ns.SPECS; Druid's set here)
-local DRUID_ROLES = { bear = "tank", cat = "melee", balance = "caster", resto = "healer", bm = "ranged", mm = "ranged", sv = "melee" }
+local DRUID_ROLES = { bear = "tank", cat = "melee", hybrid = "melee", balance = "caster", resto = "healer", bm = "ranged", mm = "ranged", sv = "melee" }
 function ns.SpecInfo(mode)
   for _, list in pairs(ns.SPECS) do for _, s in ipairs(list) do if s.key == mode then return s end end end
 end
@@ -527,6 +530,7 @@ end
 -- weights for a mode, with the Bear Survival <-> Threat focus applied
 -- and with your talents applied: "+20% Stamina in Bear Form" makes Stamina on gear worth 20% more for Bear
 function ns.Weights(mode)
+  if mode == "hybrid" then return ns.HybridWeights() end
   local w = ns.db.weights[mode]
   local f = ns.IsTank(mode) and (ns.db.bearFocus or 0) / 100 or 0
   local tal = (ns.db.useTalents ~= false and not ns.Previewing() and ns.TalentMods and ns.TalentMods[mode]) or {}
@@ -742,6 +746,10 @@ end
 -- items: list of items worn together (e.g. a weapon and an off-hand); base: stat totals of the rest of the gear
 -- scen: 1 = single target, 3 = Swipe on 3 targets (Bear)
 function ns.Score(items, mode, base, scen)
+  if mode == "hybrid" then
+    local c, k = ns.HybridMix()
+    return c * ns.Score(items, "cat", base, scen) + (1 - c) * k * ns.Score(items, "bear", base, scen)
+  end
   local w, sum, s = ns.Weights(mode), {}, 0
   -- Subtlety: Backstab and Ambush need a dagger in the main hand, and Hemorrhage / Ghostly Strike hit about 45%
   -- harder with one, so another main-hand weapon's DPS counts at 70% (Settings can turn this off)
@@ -797,5 +805,40 @@ function ns.Totals(items, out)
   for _, it in pairs(items) do
     if it then for k, v in pairs(it.st) do out[k] = (out[k] or 0) + v end end
   end
+  return out
+end
+
+---------------------------------------------------------------------------
+-- 1.27.0: Feral Hybrid, for Druids who swap between Cat and Bear (leveling, off-tanking)
+---------------------------------------------------------------------------
+-- Hybrid score = Cat% x the Cat score + Bear% x the Bear score, the Bear score put on the Cat scale first.
+-- Bear and Cat scores use different units (Bear counts Stamina at 2, Cat counts attack power at 1), so the
+-- Bear score is scaled by (your gear's Cat score / your gear's Bear score): an item that improves your Bear
+-- gear by 1% then counts as much as one that improves your Cat gear by 1%. The mix is the Settings slider.
+local hyK, hyAt
+function ns.HybridDirty() hyK = nil end
+local function hybridScale()
+  local now = GetTime and GetTime() or 0
+  if hyK and hyAt and now - hyAt < 10 then return hyK end
+  local items = {}
+  for _, it in pairs((ns.Gear and ns.Gear()) or {}) do items[#items + 1] = it end
+  local sb = #items > 0 and ns.Score(items, "bear", nil, 1) or 0
+  local sc = #items > 0 and ns.Score(items, "cat", nil, 1) or 0
+  -- no gear read yet (or an odd result): Stamina 2 vs attack power 1 makes about 1 Bear point = 1 Cat point
+  hyK = (sb > 1 and sc > 1) and (sc / sb) or 1
+  hyAt = now
+  return hyK
+end
+-- the Cat share (0 to 1) and the Bear -> Cat scale
+function ns.HybridMix()
+  local c = math.max(0, math.min(100, (ns.db and ns.db.hybridCat) or 50)) / 100
+  return c, hybridScale()
+end
+-- the Hybrid weights (for anything that asks for a weight rather than a score)
+function ns.HybridWeights()
+  local c, k = ns.HybridMix()
+  local wb, wc, out = ns.Weights("bear"), ns.Weights("cat"), {}
+  for key, v in pairs(wb) do out[key] = (1 - c) * k * v end
+  for key, v in pairs(wc) do out[key] = (out[key] or 0) + c * v end
   return out
 end

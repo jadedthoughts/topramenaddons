@@ -67,7 +67,51 @@ local function focusSlider(parent, x, y)
   return s
 end
 
+-- 1.27.0: the Feral Hybrid mix, Bear (0) to Cat (100)
+local function mixSlider(parent, x, y, width)
+  local ok, s = pcall(CreateFrame, "Slider", "TopRamenGearMixSlider", parent, "OptionsSliderTemplate")
+  if not ok or not s then
+    s = CreateFrame("Slider", "TopRamenGearMixSlider", parent, "BackdropTemplate")
+    s:SetOrientation("HORIZONTAL")
+    s:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+    if s.SetBackdrop then
+      s:SetBackdrop({ bgFile = "Interface\\Buttons\\UI-SliderBar-Background", edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+                      tile = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 } })
+    end
+  end
+  s:SetPoint("TOPLEFT", x, y)
+  s:SetSize(width or 260, 16)
+  s:SetMinMaxValues(0, 100)
+  s:SetValueStep(10)
+  if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+  local low = _G["TopRamenGearMixSliderLow"] or s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local high = _G["TopRamenGearMixSliderHigh"] or s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local val = _G["TopRamenGearMixSliderText"] or s:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  low:ClearAllPoints(); low:SetPoint("TOPLEFT", s, "BOTTOMLEFT", 0, -2); low:SetText("Bear")
+  high:ClearAllPoints(); high:SetPoint("TOPRIGHT", s, "BOTTOMRIGHT", 0, -2); high:SetText("Cat")
+  val:ClearAllPoints(); val:SetPoint("BOTTOM", s, "TOP", 0, 3)
+  local function label(v)
+    if v == 50 then return "Hybrid: half Bear, half Cat" end
+    return "Hybrid: " .. (100 - v) .. "% Bear, " .. v .. "% Cat"
+  end
+  s:SetScript("OnValueChanged", function(self, v)
+    v = math.floor(v / 10 + 0.5) * 10
+    val:SetText(label(v))
+    if ns.db.hybridCat ~= v then ns.db.hybridCat = v; ns.ClearScores() end
+  end)
+  s:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Feral Hybrid mix", 1, 0.82, 0)
+    GameTooltip:AddLine("How much of your time is in Cat Form. The Hybrid score is this much of the Cat score plus the rest of the Bear score, with each counted by how much it improves that form's gear, so an item has to help the form you spend the most time in.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  s:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  controls[#controls + 1] = function() s:SetValue(ns.db.hybridCat or 50); val:SetText(label(ns.db.hybridCat or 50)) end
+  return s
+end
+
 function ns.ClearScores()
+  if ns.HybridDirty then ns.HybridDirty() end
   if ns.RefreshWindow then ns.RefreshWindow() end
 end
 
@@ -131,10 +175,10 @@ function ns.BuildSettings(p)
   local changed = function() ns.ClearScores() end
   local sf
   sf, content = ns.MakeScroll(p, "TopRamenGearSettingsScroll", -(58 + 14))
-  content:SetHeight(330 + 12 + 154 + 12 + 150)
+  content:SetHeight(390 + 12 + 154 + 12 + 150)
 
   -- Specs in tooltips
-  local c1 = card(content, "Specs in tooltips", 330)
+  local c1 = card(content, "Specs in tooltips", 390)
   local _, classTag = UnitClass("player")
   local cls = UI.Text(c1, "GameFontHighlightSmall", UI.C.muted)
   cls:SetPoint("TOPLEFT", 16, -34)
@@ -146,6 +190,11 @@ function ns.BuildSettings(p)
   for _, sp in ipairs(ns.ClassSpecs()) do
     check(c1, sp.show, sp.group == "Feral" and ("Feral: " .. sp.name) or sp.name, 30, y, changed); y = y - 26
     if sp.key == "bear" then check(c1, "showBear3", "Bear, Swipe on 3 targets", 52, y, changed); y = y - 26 end
+    if sp.hybrid then
+      y = y - 22
+      mixSlider(c1, 56, y, 240)
+      y = y - 34
+    end
     if sp.key == "sub" then
       local dg = check(c1, "subDaggers", "Subtlety: prefer a dagger in the main hand", 52, y, changed); y = y - 22
       note(c1, "Leave on if you use Backstab or Ambush. Turn off for a sword, mace or fist build (Sinister Strike, Hemorrhage).", 80, y, 260)
@@ -243,7 +292,7 @@ function ns.BuildSettings(p)
   if anchor.isTRButton then rl:SetPoint("LEFT", anchor, "RIGHT", 6, 0) else rl:SetPoint("LEFT", anchor, "RIGHT", -8, 2) end
 
   -- Bear focus and caps
-  local c2 = card(content, "Tank focus", 330)
+  local c2 = card(content, "Tank focus", 390)
   local fnote = note(c2, "For tank specs (Bear): survival (Stamina, Armor, Defense, Dodge) or threat (damage, Strength, hit).", 16, -32, 300)
   slider = focusSlider(c2, 24, -86)
   -- no tank spec for this class (yet): show the slider greyed out and disabled
