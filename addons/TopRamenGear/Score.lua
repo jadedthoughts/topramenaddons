@@ -627,6 +627,9 @@ function ns.ForgetBearForm() formCache = nil end
 -- level 32 = 42.2%), your armor and health in bear form, and the form's bonus to item armor.
 -- Armor only stops physical damage; about 85% of dungeon damage is physical.
 local PHYSICAL = 0.85
+-- 1.27.1: raid bosses hit far harder and almost all of it is physical: armor counts against 95%
+local PHYSICAL_RAID = 0.95
+function ns.PhysicalShare() return ns.CapTarget() == "raid" and PHYSICAL_RAID or PHYSICAL end
 function ns.LiveArmorWeight(w)
   local L = ns.Live
   if not L or not L.armor or not L.health or not L.level then return nil end
@@ -640,8 +643,9 @@ function ns.LiveArmorWeight(w)
     A = A + (L.itemArmor or 0) * (mult - 1)
     H = H + (f.health or 0)
   end
-  local D = (1 - PHYSICAL) + PHYSICAL * K / (A + K)        -- share of damage you still take
-  local perItemArmor = mult * H * PHYSICAL * K / ((A + K) ^ 2 * D)  -- effective health per point of item armor
+  local P = ns.PhysicalShare()
+  local D = (1 - P) + P * K / (A + K)                       -- share of damage you still take
+  local perItemArmor = mult * H * P * K / ((A + K) ^ 2 * D) -- effective health per point of item armor
   local perSta = 10 / D                                     -- effective health per point of Stamina (10 health)
   return (w.sta or 2) * perItemArmor / perSta
 end
@@ -841,4 +845,30 @@ function ns.HybridWeights()
   for key, v in pairs(wb) do out[key] = (1 - c) * k * v end
   for key, v in pairs(wc) do out[key] = (out[key] or 0) + c * v end
   return out
+end
+
+-- 1.27.1: what changes when you score for raid bosses (Settings: the (i) next to Caps)
+function ns.RaidInfoTooltip(tt)
+  local lvl = (ns.Level and ns.Level()) or 60
+  local t = ns.db.capTarget or "auto"
+  local on = ns.CapTarget() == "raid"
+  local weights = ns.RaidWeights("cat") ~= nil
+  tt:AddLine("Raid adjustments", 1, 0.82, 0)
+  if on and weights then tt:AddLine("On now: you're scoring for raid bosses at level 60.", 0.25, 0.87, 0.5, true)
+  elseif on then tt:AddLine("Partly on: caps and armor are for raid bosses; the raid stat weights start at level 60.", 0.9, 0.72, 0.31, true)
+  elseif t == "auto" then tt:AddLine("Off for now: on Automatic they switch on at level 60 (you're " .. lvl .. ").", 0.8, 0.8, 0.8, true)
+  else tt:AddLine("Off: \"Caps for\" isn't set to raid bosses. Automatic switches them on at level 60.", 0.8, 0.8, 0.8, true) end
+  tt:AddLine(" ")
+  tt:AddLine("Raid bosses are 3 levels above you (63 at 60). Against them:", 1, 1, 1, true)
+  local W = { 0.7, 0.7, 0.7 }
+  local function row(a, b) tt:AddLine("|cffe0b04a" .. a .. "|r  " .. b, W[1], W[2], W[3], true) end
+  row("Hit:", "you need 8% to stop misses (5% against mobs your level), so hit keeps its full value up to 8%. Spell hit: 17%.")
+  row("Expertise:", "the boss dodges 6.5% of attacks (5% at your level).")
+  row("Feral skill:", "many auto-attacks become glancing blows that do less damage; Feral skill cuts those, so it's worth about 5x more for Cat and 3x for Bear.")
+  row("Cat:", "crit is worth a little more and haste less (WoWSims Forever pre-raid weights).")
+  row("Bear:", "boss hits are big and almost all physical, so armor counts against 95% of the damage you take (85% in dungeons). Armor and Stamina come first.")
+  row("One target:", "raid fights are mostly one boss; read the single-target score, not the 3-target one. AoE procs matter less.")
+  row("Resistance:", "only matters on certain fights (Fire for Molten Core); Top Ramen counts it lightly.")
+  tt:AddLine(" ")
+  tt:AddLine("Why Wowhead's lists can differ: they're ranked for level 60 raids. Set Caps for to \"Raid bosses\" to see your gear the same way.", 0.6, 0.6, 0.6, true)
 end

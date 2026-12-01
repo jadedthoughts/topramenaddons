@@ -42,6 +42,11 @@ Bear scores, each counted by how much the item improves that form's gear, so an 
 a big Cat upgrade and about even for Bear comes out ahead. The slider under "Feral: Hybrid" in
 Settings (or /trg mix 70) sets how much of your time is Cat: 50 = half and half.
 
+Raid (1.27.1): hover the (i) next to Caps in Settings for what changes against raid bosses:
+the 8% hit cap, 6.5% expertise, Feral skill (glancing blows), the Cat pre-raid weights and,
+for Bear, armor counted against 95% physical damage. Automatic turns these on at level 60;
+set "Caps for" to Raid bosses to score your gear the way Wowhead's raid lists do.
+
 The Settings tab (or /trg settings) has every option as a checkbox, slider or button:
 tooltip lines, Bear focus, caps, and the Export gear / Export dungeon loot buttons.
 
