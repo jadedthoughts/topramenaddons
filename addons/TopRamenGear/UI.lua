@@ -115,10 +115,12 @@ function UI.SpecSwitcher(parent, onPick)
   local f = UI.Frame(parent, C.well, C.line)
   f.buttons = {}
   local x = 4
+  -- five pills (Druid with Hybrid) get narrower so the row still fits beside the tab's own controls
+  local minW = #ns.ClassSpecs() >= 5 and 64 or 84
   for _, sp in ipairs(ns.ClassSpecs()) do
     -- wide enough for the name ("Beast Mastery", "Restoration")
-    local b = UI.Pill(f, 84, 40, sp.name, sp.group, function() onPick(sp.key) end)
-    local w = math.max(84, math.floor((b.label:GetStringWidth() or 0) + 26))
+    local b = UI.Pill(f, minW, 40, sp.name, sp.group, function() onPick(sp.key) end)
+    local w = math.max(minW, math.floor((b.label:GetStringWidth() or 0) + 24))
     b:SetWidth(w)
     b:SetPoint("TOPLEFT", x, -4)
     x = x + w + 4

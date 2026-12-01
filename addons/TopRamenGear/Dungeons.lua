@@ -295,7 +295,7 @@ function ns.RenderDungeons()
 end
 
 -- the dungeon picker: the game's dropdown menu if it exists, otherwise < > buttons
-local function buildPicker(p, x, y)
+local function buildPicker(p, x, y, W)
   local lab = UI.Text(p, "GameFontHighlightSmall", C.muted)
   lab:SetPoint("TOPLEFT", x, y)
   lab:SetText("Dungeon")
@@ -305,7 +305,8 @@ local function buildPicker(p, x, y)
     local ok, dd = pcall(CreateFrame, "Frame", "TopRamenGearDungeonDropDown", p, "UIDropDownMenuTemplate")
     if ok and dd then
       dd:SetPoint("LEFT", lab, "RIGHT", -8, -2)
-      UIDropDownMenu_SetWidth(dd, 210)
+      -- never past the window's right edge (label ~50, the menu's own edges ~40, margin 16)
+      UIDropDownMenu_SetWidth(dd, math.max(140, math.min(210, (W or 780) - x - 50 - 40 - 16)))
       UIDropDownMenu_Initialize(dd, function(_, level)
         for _, d in ipairs(ns.DungeonList()) do
           local info = UIDropDownMenu_CreateInfo()
@@ -322,7 +323,7 @@ local function buildPicker(p, x, y)
   -- fallback: previous / next buttons
   local text = UI.Text(p, "GameFontNormal", C.gold)
   text:SetPoint("LEFT", lab, "RIGHT", 40, 0)
-  text:SetWidth(200)
+  text:SetWidth(math.max(120, math.min(200, (W or 780) - x - 50 - 70 - 16)))
   local function step(dir)
     local list, idx = ns.DungeonList(), 0
     for i, d in ipairs(list) do if d.name == ns.db.dungeon then idx = i end end
@@ -399,7 +400,7 @@ function ns.BuildDungeons(p, W, makeCell, specSwitcher)
   page = p
   specs = specSwitcher
   makeCellFn = makeCell
-  buildPicker(p, 16 + (specs and specs:GetWidth() or 380) + 18, -(HEAD_H + 30))
+  buildPicker(p, 16 + (specs and specs:GetWidth() or 380) + 18, -(HEAD_H + 30), W)
 
   -- summary cards
   for n, label in ipairs({ "UPGRADES HERE", "BEST SINGLE DROP", "WHERE FROM" }) do

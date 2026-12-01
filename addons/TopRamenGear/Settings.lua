@@ -337,17 +337,9 @@ function ns.BuildSettings(p)
     return "Automatic"
   end
   local capRows = {}
-  local tbtn = UI.Button(c2, 180, 22, targetText(), function(self)
-    local t, idx = ns.db.capTarget or "auto", 1
-    for i, o in ipairs(ns.CAP_TARGETS) do if o.key == t then idx = i end end
-    ns.db.capTarget = ns.CAP_TARGETS[idx % #ns.CAP_TARGETS + 1].key
-    ns.RefreshSettings(); changed()
-    if GameTooltip:IsOwned(self) and self:GetScript("OnEnter") then self:GetScript("OnEnter")(self) end
-  end)
-  tbtn:SetPoint("TOPRIGHT", -18, -146)
-  tbtn:HookScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine("Caps for (click to change)", 1, 0.82, 0)
+  local function capsTip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Caps for", 1, 0.82, 0)
     for _, o in ipairs(ns.CAP_TARGETS) do
       local on = o.key == (ns.db.capTarget or "auto")
       GameTooltip:AddDoubleLine((on and "> " or "   ") .. o.text, o.tip, on and 1 or 0.8, on and 0.82 or 0.8, on and 0 or 0.8, 0.8, 0.8, 0.8)
@@ -355,8 +347,45 @@ function ns.BuildSettings(p)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("WoW Forever caps (spells / attacks / dodge): my level 4 / 5 / 5%, dungeon +2 6 / 5.4 / 6%, raid boss 17 / 8 / 6.5%.", 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
-  end)
-  tbtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  end
+  local function pickTarget(key) ns.db.capTarget = key; ns.RefreshSettings(); changed() end
+  -- 1.27.2: a dropdown menu (the click-to-cycle button stays as a fallback)
+  local setCapsText
+  if UIDropDownMenu_Initialize and UIDropDownMenu_CreateInfo then
+    local ok, dd = pcall(CreateFrame, "Frame", "TopRamenGearCapsDropDown", c2, "UIDropDownMenuTemplate")
+    if ok and dd then
+      dd:SetPoint("TOPRIGHT", 0, -140)
+      UIDropDownMenu_SetWidth(dd, 170)
+      UIDropDownMenu_Initialize(dd, function(_, level)
+        for _, o in ipairs(ns.CAP_TARGETS) do
+          local info = UIDropDownMenu_CreateInfo()
+          info.text = o.text
+          info.checked = (o.key == (ns.db.capTarget or "auto"))
+          info.tooltipTitle, info.tooltipText, info.tooltipOnButton = o.text, o.tip, true
+          info.func = function() pickTarget(o.key); CloseDropDownMenus() end
+          UIDropDownMenu_AddButton(info, level)
+        end
+      end)
+      local btn = _G["TopRamenGearCapsDropDownButton"]
+      if btn then
+        btn:HookScript("OnEnter", function(self) capsTip(self) end)
+        btn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+      end
+      setCapsText = function() UIDropDownMenu_SetText(dd, targetText()) end
+    end
+  end
+  if not setCapsText then
+    local tbtn = UI.Button(c2, 180, 22, targetText(), function(self)
+      local t, idx = ns.db.capTarget or "auto", 1
+      for i, o in ipairs(ns.CAP_TARGETS) do if o.key == t then idx = i end end
+      pickTarget(ns.CAP_TARGETS[idx % #ns.CAP_TARGETS + 1].key)
+      if GameTooltip:IsOwned(self) then capsTip(self) end
+    end)
+    tbtn:SetPoint("TOPRIGHT", -18, -146)
+    tbtn:HookScript("OnEnter", function(self) capsTip(self) end)
+    tbtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    setCapsText = function() if tbtn.label then tbtn.label:SetText(targetText()) elseif tbtn.SetText then tbtn:SetText(targetText()) end end
+  end
   capRows.capHit = capRow(c2, "capHit", "Hit cap %", -176, changed)
   capRows.capExp = capRow(c2, "capExp", "Expertise cap %", -206, changed)
   capRow(c2, "capDef", "Tank Defense cap", -236, changed)
@@ -364,7 +393,7 @@ function ns.BuildSettings(p)
   capRow(c2, "talHit", "Extra hit % (not talents)", -296, changed)
   -- outside Custom the three boxes show the cap in use, greyed out (they run after the boxes' own refresh)
   controls[#controls + 1] = function()
-    if tbtn.label then tbtn.label:SetText(targetText()) elseif tbtn.SetText then tbtn:SetText(targetText()) end
+    setCapsText()
     local custom = (ns.db.capTarget or "auto") == "custom"
     for key, e in pairs(capRows) do
       e:SetText(tostring(ns.CapValue(key)))
