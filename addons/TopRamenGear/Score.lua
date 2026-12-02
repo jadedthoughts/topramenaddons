@@ -419,7 +419,8 @@ local PAW_WHITE = { cat = 60, bear = 24 } -- white swings a minute at the paw's 
 local ATTACKER_SPEED = 2.0                -- a typical enemy's swing, for "when struck" rates in procs per minute
 
 local function cdFromText(d)
-  local n, unit = (d or ""):match("%((%d+%.?%d*) (%a+) cooldown%)")
+  -- the tooltip says "(10 Min Cooldown)": match without caring about capitals (1.27.3)
+  local n, unit = (d or ""):lower():match("%((%d+%.?%d*) (%a+) cooldown%)")
   if not n then return 0 end
   unit = unit:lower()
   local mul = unit:find("^min") and 60 or unit:find("^hour") and 3600 or 1
@@ -432,6 +433,9 @@ local function parseEffect(d)
   local dur = tonumber(d:match("for (%d+) sec") or d:match("lasts (%d+) sec") or 0)
   local m = d:match("absorbs? (%d+)") or d:match("absorbing (%d+)")
   if m then return { kind = "absorb", val = tonumber(m), dur = dur } end
+  -- 1.27.3: "reduce all damage taken by 51 for 10 sec" (Force of Will): every hit you take in that time is 51 smaller
+  m = d:match("damage taken by (%d+)") or d:match("reduces? damage taken by (%d+)")
+  if m and not d:find("%d+%%") then return { kind = "reduce", val = tonumber(m), dur = (dur > 0) and dur or 10 } end
   m = d:match("attack speed by (%d+)%%")
   if m then return { kind = "stat", st = { haste = tonumber(m) * 10 }, dur = dur } end
   m = d:match("attack power by (%d+)")
@@ -454,6 +458,12 @@ local function parseEffect(d)
   -- damage over time: "24 Nature damage every 1 sec for 7 sec" is 7 ticks, 168 in all
   local tick, every, total = d:match("(%d+) %a* ?damage every (%d+%.?%d*) sec%a* for (%d+) sec")
   if tick then dmg = tonumber(tick) * math.max(1, math.floor(tonumber(total) / math.max(0.1, tonumber(every)) + 0.5)) end
+  -- 1.27.3: "...suffer 154 Nature damage every 2 sec. ... Lasts for 20 sec." (Chained Essence of Eranikus)
+  if not tick then
+    tick, every = d:match("(%d+) %a* ?damage every (%d+%.?%d*) sec")
+    total = tick and (d:match("lasts for (%d+) sec") or d:match("lasts (%d+) sec"))
+    if tick and total then dmg = tonumber(tick) * math.max(1, math.floor(tonumber(total) / math.max(0.1, tonumber(every)) + 0.5)) end
+  end
   if dmg then
     local extra = d:match("additional (%d+) %a* ?damage over")
     if extra then dmg = dmg + tonumber(extra) end
@@ -476,7 +486,8 @@ function ns.EffectStats(it, mode, scen)
         local cd = cdFromText(desc); if cd == 0 then cd = 180 end
         if e.kind == "stat" then add(e.st, math.min(1, (e.dur or 0) / cd))
         elseif e.kind == "dmg" then add({ ap = e.val / cd * 14 }, 1)
-        elseif e.kind == "absorb" then add({ sta = e.val / 10 * math.min(1, 60 / cd) }, 1) end
+        elseif e.kind == "absorb" then add({ sta = e.val / 10 * math.min(1, 60 / cd) }, 1)
+        elseif e.kind == "reduce" then add({ sta = e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur / 10 * math.min(1, 60 / cd) }, 1) end
       else
         -- a proc's chance per landed hit = PPM x speed / 60. The PPM: a measured rate from ProcRates.lua (WoWSims
         -- Forever) first, else 1. The speed: the weapon's printed speed (the item's own if it's a weapon, else your
@@ -501,7 +512,9 @@ function ns.EffectStats(it, mode, scen)
         if e.kind == "dmg" then add({ ap = perMin * e.val / 60 * 14 }, 1)
         elseif e.kind == "stat" then add(e.st, math.min(1, perMin * ((e.dur and e.dur > 0) and e.dur or 10) / 60))
         elseif e.kind == "extra" then add({ wdps = perMin * e.val * S / 60 * (ns.CTX.wdps + ns.CTX.ap / 14) }, 1)
-        elseif e.kind == "absorb" then add({ sta = perMin * e.val / 10 }, 1) end
+        elseif e.kind == "absorb" then add({ sta = perMin * e.val / 10 }, 1)
+        -- each proc takes val off every hit you take for its duration (counted like an absorb of that much)
+        elseif e.kind == "reduce" then add({ sta = perMin * e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur / 10 }, 1) end
       end
     end
   end
