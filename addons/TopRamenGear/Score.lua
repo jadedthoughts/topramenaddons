@@ -387,7 +387,13 @@ function ns.ItemStats(link)
     recheck[link] = true
     it.provisional = true
     cache[link] = it
-    if C_Timer then C_Timer.After(2, function() cache[link] = nil; if ns.RefreshWindow then ns.RefreshWindow() end end) end
+    -- 1.27.5: also re-read your equipped gear, or a worn item first read before its effect text arrived (Flame Wrath's
+    -- "Chance on hit") keeps that incomplete reading until you change gear
+    if C_Timer then C_Timer.After(2, function()
+      cache[link] = nil
+      if ns.MarkGearDirty then ns.MarkGearDirty() end
+      if ns.RefreshWindow then ns.RefreshWindow() end
+    end) end
     return it
   end
   cache[link] = it
