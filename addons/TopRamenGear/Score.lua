@@ -467,7 +467,10 @@ local function parseEffect(d)
   if dmg then
     local extra = d:match("additional (%d+) %a* ?damage over")
     if extra then dmg = dmg + tonumber(extra) end
-    return { kind = "dmg", val = dmg, chance = chance }
+    -- 1.27.4: hits every enemy around you ("all nearby enemies", "enemies within 8 yards", a cloud or radius)
+    local aoe = (d:find("nearby enemies") or d:find("enemies within") or d:find("enemies inside")
+      or d:find("all enemies") or d:find("yard radius") or d:find("cloud")) and true or false
+    return { kind = "dmg", val = dmg, chance = chance, aoe = aoe }
   end
   return nil
 end
@@ -485,7 +488,7 @@ function ns.EffectStats(it, mode, scen)
       if trig == "use" then
         local cd = cdFromText(desc); if cd == 0 then cd = 180 end
         if e.kind == "stat" then add(e.st, math.min(1, (e.dur or 0) / cd))
-        elseif e.kind == "dmg" then add({ ap = e.val / cd * 14 }, 1)
+        elseif e.kind == "dmg" then add({ ap = e.val * ((e.aoe and scen == 3) and 3 or 1) / cd * 14 }, 1)
         elseif e.kind == "absorb" then add({ sta = e.val / 10 * math.min(1, 60 / cd) }, 1)
         elseif e.kind == "reduce" then add({ sta = e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur / 10 * math.min(1, 60 / cd) }, 1) end
       else
@@ -509,7 +512,8 @@ function ns.EffectStats(it, mode, scen)
         -- in a form a weapon's proc rolls on white swings only
         if trig ~= "struck" and paw and isWeapon then n = PAW_WHITE[mode] end
         local perMin = perHit * n * (trig == "struck" and 1 or LANDED)
-        if e.kind == "dmg" then add({ ap = perMin * e.val / 60 * 14 }, 1)
+        -- an AoE proc's damage lands on every target: 3x on the 3-target line (1.27.4)
+        if e.kind == "dmg" then add({ ap = perMin * e.val * ((e.aoe and scen == 3) and 3 or 1) / 60 * 14 }, 1)
         elseif e.kind == "stat" then add(e.st, math.min(1, perMin * ((e.dur and e.dur > 0) and e.dur or 10) / 60))
         elseif e.kind == "extra" then add({ wdps = perMin * e.val * S / 60 * (ns.CTX.wdps + ns.CTX.ap / 14) }, 1)
         elseif e.kind == "absorb" then add({ sta = perMin * e.val / 10 }, 1)
