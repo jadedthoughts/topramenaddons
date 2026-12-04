@@ -362,7 +362,10 @@ function ns.ItemStats(link)
           fx[#fx + 1] = { "use", body }
         elseif kind == "chance on hit" then
           fx[#fx + 1] = { "hit", body }
-        elseif kind == "equip" and (body:find("chance on") or body:find("on hit") or body:find("on melee hit")) and not body:find("^improves") then
+        -- 1.27.6: also "Melee and Ranged attacks have a chance to deal 123 to 185 Fire damage" (Heart of Wyrmthalak)
+        elseif kind == "equip" and (body:find("chance on") or body:find("on hit") or body:find("on melee hit")
+            or ((body:find("have a chance to") or body:find("has a chance to")) and body:find("attack")))
+            and not body:find("^improves") and not body:find("^increases") then
           fx[#fx + 1] = { body:find("when struck") and "struck" or "hit", body }
         elseif kind == "equip" and body:find("when struck") then
           fx[#fx + 1] = { "struck", body }
