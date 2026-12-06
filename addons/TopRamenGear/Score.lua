@@ -10,8 +10,10 @@ local GetStats = (C_Item and C_Item.GetItemStats) or GetItemStats
 -- settings (saved between sessions)
 ---------------------------------------------------------------------------
 ns.DEFAULT_W = {
-  bear = { wdps = 9.8, str = 1.4, agi = 2.2, sta = 2.0, ap = 0.7, fap = 0.7, hit = 2.0, exp = 3.6, crit = 0.7, haste = 0.9,
-           armor = 0.12, def = 1.6, dodge = 0.3, parry = 0, wskill = 2, arp = 0.27, int = 0.1, spi = 0.1, hp = 0.2, holyres = 0,
+  -- 1.28.0: WoWSims Forever's Bear weights after the Dec 4-5 hotfixes (Pawn export, 5 Dec), put on Gear's scale
+  -- (Stamina 2.0; hit, haste and expertise per 10 rating = 1%, crit per 14, dodge per 12)
+  bear = { wdps = 7.2, str = 1.13, agi = 1.28, sta = 2.0, ap = 0.52, fap = 0.52, hit = 1.55, exp = 4.6, crit = 0.85, haste = 1.0,
+           armor = 0.48, def = 3.6, dodge = 0.34, parry = 0, wskill = 2, arp = 0.18, int = 0.1, spi = 0.1, hp = 0.2, holyres = 0,
            fireres = 0.2, natureres = 0.2, frostres = 0.2, shadowres = 0.2, arcaneres = 0.2, sp = 0, heal = 0, mp5 = 0 },
   cat  = { wdps = 14, str = 2.4, agi = 2.5, sta = 0.05, ap = 1, fap = 1, hit = 2.8, exp = 2.2, crit = 1.9, haste = 1.2,
            armor = 0, def = 0, dodge = 0, parry = 0, wskill = 3, arp = 0.38, int = 0.15, spi = 0.1, hp = 0, holyres = 0,
@@ -172,6 +174,15 @@ function ns.InitDB()
   if (db.weightsVersion or 1) < 8 then
     if db.weights.bear.dodge == 0.85 then db.weights.bear.dodge = ns.DEFAULT_W.bear.dodge end
     db.weightsVersion = 8
+  end
+  -- 1.28.0: Bear weights moved to WoWSims Forever's post-hotfix set. Each weight still at an older Gear default
+  -- moves; one you set yourself stays.
+  if (db.weightsVersion or 1) < 9 then
+    local old = { wdps = 9.8, str = 1.4, ap = 0.7, fap = 0.7, hit = 2.0, exp = 3.6, crit = 0.7, haste = 0.9, armor = 0.12, def = 1.6, dodge = 0.3, arp = 0.27 }
+    for k, v in pairs(old) do
+      if db.weights.bear[k] == v then db.weights.bear[k] = ns.DEFAULT_W.bear[k] end
+    end
+    db.weightsVersion = 9
   end
   ns.db = db
   return db
@@ -656,6 +667,7 @@ local PHYSICAL = 0.85
 -- 1.27.1: raid bosses hit far harder and almost all of it is physical: armor counts against 95%
 local PHYSICAL_RAID = 0.95
 function ns.PhysicalShare() return ns.CapTarget() == "raid" and PHYSICAL_RAID or PHYSICAL end
+local ARMOR_CAL = 2.3
 function ns.LiveArmorWeight(w)
   local L = ns.Live
   if not L or not L.armor or not L.health or not L.level then return nil end
@@ -673,7 +685,9 @@ function ns.LiveArmorWeight(w)
   local D = (1 - P) + P * K / (A + K)                       -- share of damage you still take
   local perItemArmor = mult * H * P * K / ((A + K) ^ 2 * D) -- effective health per point of item armor
   local perSta = 10 / D                                     -- effective health per point of Stamina (10 health)
-  return (w.sta or 2) * perItemArmor / perSta
+  -- 1.28.0: effective health alone undervalues armor: WoWSims Forever's Bear weights (they measure how spiky the damage
+  -- is, not just its total) put a point of armor at about 2.3x what effective health says (0.48 vs about 0.21 at 60)
+  return ARMOR_CAL * (w.sta or 2) * perItemArmor / perSta
 end
 
 -- % spell crit per point of Intellect at your level, for your class (Stats.lua: foreverdb.net's tables
