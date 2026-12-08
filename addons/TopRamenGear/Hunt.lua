@@ -193,7 +193,9 @@ local function scoreAll(mode, lo, hi, cands)
     -- every Grovekeeper piece was skipped as "not loaded".
     local link
     if c.src.kind ~= "AHLOAD" then link = c.link or select(2, GetInfo(c.id)) end -- AH items are scored by the AH part below
-    local it = c.it or (link and ns.ItemStats(link))
+    -- (1.28.2 bug: AH items carry a reading from the load phase too; scoring them here broke the scan, so it never
+    -- saved. They're scored only by the AH part.)
+    local it = c.src.kind ~= "AHLOAD" and (c.it or (link and ns.ItemStats(link))) or nil
     if it and (it.pending or it.provisional) and ns.ItemStatsFresh then it = ns.ItemStatsFresh(link) end
     local crafted = c.src.kind == "CRAFTED"
     if crafted then
