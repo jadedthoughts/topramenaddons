@@ -31,10 +31,11 @@ Settings.
 The Hunt List tab: the 5 biggest upgrades for each slot from every dungeon, your last
 auction house scan and crafting, within the level range you set (starts at your level
 minus 5 to plus 5). Each item shows where it comes from; tick From: Dungeons / AH / Crafted
-to choose. Click the Hunt List box to scan (a few seconds, with a progress bar like the AH
-box); the list is then saved and stays as it is until you scan again, so it costs nothing in
-the meantime. Each spec keeps its own list. A yellow note says when it's out of date (gear,
-level range, sources or a newer AH scan). Works anywhere: it reads the saved AH scan.
+to choose. Three numbered steps: 1 pick levels and sources, 2 press Scan (a few seconds,
+with a progress bar), 3 read the list. The list is saved and stays as it is until you scan
+again, so it costs nothing in the meantime; each spec keeps its own. Change the levels or
+sources (or your gear, or make a newer AH scan) and a yellow banner says what changed, what
+the list was made with, and has a Scan now button. Works anywhere: it reads the saved AH scan.
 
 Feral Hybrid (new in 1.27): for Druids who swap between Cat and Bear (leveling, off-tanking).
 Pick Hybrid at the top of any tab, or read its line on tooltips. Its score mixes the Cat and

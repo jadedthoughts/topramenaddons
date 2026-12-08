@@ -279,6 +279,7 @@ end
 -- start a scan for the spec shown (does nothing if one is running)
 function ns.HuntScan()
   if scan then return end
+  ns.huntError = nil
   local mode = ns.CurrentMode()
   local lo, hi = range()
   ns.MarkGearDirty()
@@ -340,6 +341,7 @@ function ns.HuntScan()
     local ok, groups, ahT = coroutine.resume(scan.co)
     if not ok then
       print("|cffe0b04aTop Ramen:|r Hunt List scan error: " .. tostring(groups))
+      ns.huntError = tostring(groups)
       scan = nil; self:SetScript("OnUpdate", nil); return
     end
     if coroutine.status(scan.co) == "dead" then finish(mode, groups, ahT, lo, hi, scan.missing, scan.missingIds, scan.trace, scan.late, scan.ahLoading) end
@@ -656,13 +658,24 @@ function ns.RenderHunt()
   else
     page.empty:Hide()
   end
-  -- out of date? say so (it never rescans by itself)
-  local why = {}
+  -- out of date? say so (it never rescans by itself: you choose when). 1.28.4: changed filters say what the list
+  -- was made with, so it's plain why the list doesn't match the boxes and checks
+  local why, filt = {}, {}
+  local SRCNAME = { d = "Dungeons", a = "AH", c = "Crafted" }
+  local function srcList(str)
+    local t = {}
+    for ch in (str or ""):gmatch(".") do t[#t + 1] = SRCNAME[ch] end
+    return #t > 0 and table.concat(t, ", ") or "none"
+  end
+  local function rangeText(lo, hi)
+    if not lo and not hi then return "any level" end
+    return (lo or "any") .. " to " .. (hi or "any")
+  end
   if res.t then
     local lo, hi = range()
     local srcs = (useSrc("dungeons") and "d" or "") .. (useSrc("ah") and "a" or "") .. (useSrc("crafted") and "c" or "")
-    if res.lo ~= lo or res.hi ~= hi then why[#why + 1] = "the level range changed" end
-    if res.srcs ~= srcs then why[#why + 1] = "the sources changed" end
+    if res.lo ~= lo or res.hi ~= hi then filt[#filt + 1] = "level range (this list is for " .. rangeText(res.lo, res.hi) .. ")" end
+    if res.srcs ~= srcs then filt[#filt + 1] = "sources (this list used " .. srcList(res.srcs) .. ")" end
     if (ns.db.huntGearAt or 0) > res.t then why[#why + 1] = "your gear changed" end
     local d = ns.AHData and ns.AHData() or {}
     if useSrc("ah") and d.t and d.t ~= res.ahT then why[#why + 1] = "there's a newer AH scan" end
@@ -674,9 +687,40 @@ function ns.RenderHunt()
     if nag > 0 and not finishing(res) then why[#why + 1] = nag .. " item(s) didn't load in time" end
     if (res.ahLoading or 0) > 0 then why[#why + 1] = res.ahLoading .. " AH listing(s) didn't load in time" end
   end
-  page.stale = #why > 0
-  page.status:SetText(working and "" or finishing(res) and ("|cffe6b84fStill loading " .. #res.late .. " item(s): the list may still change|r")
-    or (#why > 0 and ("|cffe6b84f" .. table.concat(why, ", "):gsub("^%l", string.upper) .. ": click the Hunt List box to scan again|r") or ""))
+  page.stale = (#why + #filt) > 0
+  -- the banner: what to do, when there's something to do; otherwise what this list is
+  local b, msg, kind = page.banner, nil, nil
+  if working then
+    msg, kind = "Scanning dungeon loot, your AH scan and crafted items for " .. ns.ModeName(mode) .. "…", "info"
+  elseif ns.huntError then
+    msg, kind = "The last scan stopped with an error, so this list wasn't updated. Scan again; if it keeps happening, tell us: " .. ns.huntError, "error"
+  elseif #filt > 0 then
+    msg, kind = "You changed the " .. table.concat(filt, " and the ") .. ". Scan again to update the list.", "warn"
+    if #why > 0 then msg = msg .. " Also: " .. table.concat(why, ", ") .. "." end
+  elseif #why > 0 then
+    msg, kind = "Out of date: " .. table.concat(why, ", ") .. ". Scan again to update the list.", "warn"
+  elseif finishing(res) then
+    msg, kind = "Still loading " .. #res.late .. " item(s): the list may still change for a few seconds.", "info"
+  end
+  if msg then
+    b.text:SetText(msg)
+    local col = kind == "error" and { 0.45, 0.12, 0.1 } or kind == "warn" and { 0.4, 0.3, 0.05 } or { 0.15, 0.15, 0.15 }
+    b:SetBackdropColor(col[1], col[2], col[3], 0.75)
+    b:SetBackdropBorderColor(kind == "info" and C.line[1] or C.gold[1], kind == "info" and C.line[2] or C.gold[2], kind == "info" and C.line[3] or C.gold[3], 1)
+    b.text:SetTextColor(1, kind == "info" and 1 or 0.9, kind == "info" and 1 or 0.7)
+    b.btn:SetShown(kind ~= "info")
+    b.text:SetPoint("RIGHT", b, "RIGHT", kind ~= "info" and -108 or -10, 0)
+  else
+    local slots = #res.groups
+    local summary = ns.ModeName(mode) .. "  ·  " .. rangeText(res.lo, res.hi) .. "  ·  " .. srcList(res.srcs) .. "  ·  " ..
+      total .. " upgrade" .. (total == 1 and "" or "s") .. " in " .. slots .. " slot" .. (slots == 1 and "" or "s")
+    if useSrc("ah") and not res.ahT then summary = summary .. "  ·  no AH scan saved: scan at an auction house on the AH tab" end
+    b.text:SetText(summary)
+    b:SetBackdropColor(0, 0, 0, 0); b:SetBackdropBorderColor(0, 0, 0, 0)
+    b.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+    b.btn:Hide()
+    b.text:SetPoint("RIGHT", b, "RIGHT", -10, 0)
+  end
   local parts = { "Top " .. PER_SLOT .. " per slot from dungeons, the auction house and crafting" }
   if res.t then parts[#parts + 1] = "scanned " .. ago(res.t) end
   if useSrc("ah") then
@@ -694,20 +738,26 @@ function ns.RenderHuntBox()
   local box = page and page.scan
   if not box then return end
   local res = saved(ns.CurrentMode())
-  local mark, when
-  if scan then mark, when = WAITING, "scanning..."
-  elseif finishing(res) then mark, when = WAITING, "finishing... (" .. #res.late .. " left)"
-  elseif not res or not res.t then mark, when = NOT_READY, "not scanned"
-  elseif page.stale then mark, when = WAITING, ago(res.t)
-  else mark, when = READY, ago(res.t) end
-  box.text:SetText("Hunt List " .. mark .. "\n" .. HX.dim .. when .. "|r")
+  -- 1.28.4: the button says what clicking it does, and the state: Scan / Scan again / Scanning / Up to date
+  local label, when, hot
+  if scan then label, when = "Scanning", "working..."
+  elseif finishing(res) then label, when = "Finishing", #res.late .. " item(s) left"
+  elseif not res or not res.t then label, when, hot = "Scan", "no list yet", true
+  elseif page.stale or ns.huntError then label, when, hot = "Scan again", "list is out of date", true
+  else label, when = "Up to date " .. READY, "scanned " .. ago(res.t) .. " · click to rescan" end
+  box.text:SetText((hot and "|cffffd100" or "|cffffffff") .. label .. "|r\n" .. HX.dim .. when .. "|r")
+  box.hot = hot
+  if not box.hover then
+    local c = hot and C.gold or C.line
+    box:SetBackdropBorderColor(c[1], c[2], c[3], 1)
+  end
 end
 
 function ns.BuildHunt(p, specSwitcher)
   UI = ns.UI; C, HX = UI.C, UI.HEX
   page, specs = p, specSwitcher
   -- the Hunt List box: click to scan; a green bar with the percentage while it works
-  local BOX_W = 144
+  local BOX_W = 178
   local box = CreateFrame("Button", nil, p, "BackdropTemplate")
   box:SetSize(BOX_W, 42)
   UI.Skin(box, C.row, C.line)
@@ -722,14 +772,19 @@ function ns.BuildHunt(p, specSwitcher)
   box.text:SetWidth(BOX_W - 48); box.text:SetJustifyH("LEFT")
   box:SetScript("OnClick", function() ns.HuntScan() end)
   box:SetScript("OnEnter", function(self)
+    self.hover = true
     self:SetBackdropBorderColor(C.gold[1], C.gold[2], C.gold[3], 1)
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Hunt List")
-    GameTooltip:AddLine("Click to scan: looks through every dungeon's loot, your last auction house scan and crafted items for the spec shown, then keeps the list until you scan again (it doesn't change by itself, and costs nothing in the meantime).", 1, 1, 1, true)
-    GameTooltip:AddLine("Green check: up to date. Yellow ?: something changed since (gear, level range, a new AH scan). Each spec keeps its own list.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Scan for upgrades")
+    GameTooltip:AddLine("Looks through every dungeon's loot, your last auction house scan and crafted items for the spec shown, within the levels and sources you picked. The list then stays as it is until you scan again: change the levels or sources and it tells you a new scan is needed.", 1, 1, 1, true)
+    GameTooltip:AddLine("Each spec keeps its own list.", 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
   end)
-  box:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(C.line[1], C.line[2], C.line[3], 1); GameTooltip:Hide() end)
+  box:SetScript("OnLeave", function(self)
+    self.hover = nil
+    local c = self.hot and C.gold or C.line
+    self:SetBackdropBorderColor(c[1], c[2], c[3], 1); GameTooltip:Hide()
+  end)
   box.bar = box:CreateTexture(nil, "OVERLAY", nil, 1)
   box.bar:SetPoint("TOPLEFT", 1, -1); box.bar:SetPoint("BOTTOMLEFT", 1, 1)
   box.bar:SetColorTexture(0.29, 0.87, 0.5, 0.55)
@@ -754,15 +809,20 @@ function ns.BuildHunt(p, specSwitcher)
     end
   end)
   p.scan = box
-  box:SetPoint("TOPLEFT", 16 + (specs and specs:GetWidth() or 380) + 16, -(HEAD_H + 15))
-  -- 1.26.16: Refresh: makes sure you're looking at the latest list (scans again only if it's out of date)
-  p.refresh = UI.Button(p, 76, 24, "Refresh", function() ns.HuntRefresh() end,
-    "Makes sure you're looking at the latest list: if something changed since it was made (gear, level range, sources, a newer AH scan), it scans again; otherwise it adds any items that have arrived since and shows the list as it is.")
-  p.refresh:SetPoint("LEFT", box, "RIGHT", 10, 0)
+  -- 1.28.4: the steps, numbered: 1 pick levels and sources, 2 scan, 3 the list. (Refresh is gone: the button
+  -- below does it, and slow items are added to the list by themselves.)
+  local function step(n, anchor, x, y)
+    local t = UI.Text(p, "GameFontNormalLarge", C.gold)
+    t:SetPoint("RIGHT", anchor, "LEFT", x or -6, y or 0); t:SetText(n)
+    return t
+  end
+  box:SetPoint("TOPLEFT", 16 + (specs and specs:GetWidth() or 380) + 34, -(HEAD_H + 15))
+  step("2", box)
   -- "Only items within levels X and Y"
   p.within = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
   p.within:SetSize(22, 22)
-  p.within:SetPoint("TOPLEFT", 12, -(HEAD_H + 60))
+  p.within:SetPoint("TOPLEFT", 30, -(HEAD_H + 60))
+  step("1", p.within, -4)
   local t = p.within.text or p.within.Text or p.within:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   t:ClearAllPoints(); t:SetPoint("LEFT", p.within, "RIGHT", 2, 0); t:SetFontObject("GameFontHighlightSmall")
   t:SetText("Only items within levels")
@@ -806,11 +866,19 @@ function ns.BuildHunt(p, specSwitcher)
     p.srcChecks[s[1]] = c
     prev = ct
   end
-  p.status = UI.Text(p, "GameFontHighlightSmall", C.muted)
-  p.status:SetPoint("TOPLEFT", 18, -(HEAD_H + 88))
-  p.status:SetPoint("RIGHT", p, "RIGHT", -18, 0)
-  p.status:SetJustifyH("LEFT"); p.status:SetWordWrap(false)
-  scroll, content = ns.MakeScroll(p, "TopRamenGearHuntScroll", -(HEAD_H + 104))
+  -- the banner: what to do next (scan again, and why), or a summary of what the list below is
+  local bn = CreateFrame("Frame", nil, p, "BackdropTemplate")
+  UI.Skin(bn, C.row, C.line, 1)
+  bn:SetPoint("TOPLEFT", 30, -(HEAD_H + 86)); bn:SetPoint("RIGHT", p, "RIGHT", -18, 0); bn:SetHeight(26)
+  bn.text = UI.Text(bn, "GameFontHighlightSmall")
+  bn.text:SetPoint("LEFT", 10, 0); bn.text:SetPoint("RIGHT", bn, "RIGHT", -108, 0)
+  bn.text:SetJustifyH("LEFT"); bn.text:SetWordWrap(false)
+  bn.btn = UI.Button(bn, 92, 20, "Scan now", function() ns.HuntScan() end)
+  bn.btn:SetPoint("RIGHT", -4, 0)
+  p.banner = bn
+  step("3", bn)
+  p.status = bn.text -- (older code paths)
+  scroll, content = ns.MakeScroll(p, "TopRamenGearHuntScroll", -(HEAD_H + 118))
   p.empty = UI.Text(p, "GameFontHighlight", C.muted)
   p.empty:SetPoint("TOP", scroll, "TOP", 0, -40)
   p.empty:SetWidth(520)
