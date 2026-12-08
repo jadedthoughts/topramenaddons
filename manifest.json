@@ -31,11 +31,11 @@
     {
       "folder": "TopRamenGear",
       "title": "Top Ramen Gear",
-      "version": "1.28.1",
+      "version": "1.28.3",
       "notes": "/trg opens your class gear window, separated by spec. See what gear in your bags is the best while also getting an easy-to-use hunt list for items in any future dungeons. Not sure how much of an upgrade a dungeon drop is? Now you can compare the level of upgrade to anyone else who has the addon!",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenGear-1.28.1.zip",
-      "size": 184307,
-      "sha256": "e4b197a0257280469b39b7c8e88aa2b448d564a152ab4d2580f13bbe1961f426"
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenGear-1.28.3.zip",
+      "size": 184769,
+      "sha256": "fda4e9778482e6ed349063a030d4cff584634054193c3933b39db319e1afc69c"
     },
     {
       "folder": "TopRamenThunderCats",
