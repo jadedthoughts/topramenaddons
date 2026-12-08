@@ -695,10 +695,10 @@ function ns.RenderHunt()
   elseif ns.huntError then
     msg, kind = "The last scan stopped with an error, so this list wasn't updated. Scan again; if it keeps happening, tell us: " .. ns.huntError, "error"
   elseif #filt > 0 then
-    msg, kind = "You changed the " .. table.concat(filt, " and the ") .. ". Scan again to update the list.", "warn"
+    msg, kind = "You changed the " .. table.concat(filt, " and the ") .. ". Use Scan again above to update the list.", "warn"
     if #why > 0 then msg = msg .. " Also: " .. table.concat(why, ", ") .. "." end
   elseif #why > 0 then
-    msg, kind = "Out of date: " .. table.concat(why, ", ") .. ". Scan again to update the list.", "warn"
+    msg, kind = "Out of date: " .. table.concat(why, ", ") .. ". Use Scan again above to update the list.", "warn"
   elseif finishing(res) then
     msg, kind = "Still loading " .. #res.late .. " item(s): the list may still change for a few seconds.", "info"
   end
@@ -708,8 +708,7 @@ function ns.RenderHunt()
     b:SetBackdropColor(col[1], col[2], col[3], 0.75)
     b:SetBackdropBorderColor(kind == "info" and C.line[1] or C.gold[1], kind == "info" and C.line[2] or C.gold[2], kind == "info" and C.line[3] or C.gold[3], 1)
     b.text:SetTextColor(1, kind == "info" and 1 or 0.9, kind == "info" and 1 or 0.7)
-    b.btn:SetShown(kind ~= "info")
-    b.text:SetPoint("RIGHT", b, "RIGHT", kind ~= "info" and -108 or -10, 0)
+
   else
     local slots = #res.groups
     local summary = ns.ModeName(mode) .. "  ·  " .. rangeText(res.lo, res.hi) .. "  ·  " .. srcList(res.srcs) .. "  ·  " ..
@@ -718,8 +717,7 @@ function ns.RenderHunt()
     b.text:SetText(summary)
     b:SetBackdropColor(0, 0, 0, 0); b:SetBackdropBorderColor(0, 0, 0, 0)
     b.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
-    b.btn:Hide()
-    b.text:SetPoint("RIGHT", b, "RIGHT", -10, 0)
+
   end
   local parts = { "Top " .. PER_SLOT .. " per slot from dungeons, the auction house and crafting" }
   if res.t then parts[#parts + 1] = "scanned " .. ago(res.t) end
@@ -809,20 +807,13 @@ function ns.BuildHunt(p, specSwitcher)
     end
   end)
   p.scan = box
-  -- 1.28.4: the steps, numbered: 1 pick levels and sources, 2 scan, 3 the list. (Refresh is gone: the button
-  -- below does it, and slow items are added to the list by themselves.)
-  local function step(n, anchor, x, y)
-    local t = UI.Text(p, "GameFontNormalLarge", C.gold)
-    t:SetPoint("RIGHT", anchor, "LEFT", x or -6, y or 0); t:SetText(n)
-    return t
-  end
-  box:SetPoint("TOPLEFT", 16 + (specs and specs:GetWidth() or 380) + 34, -(HEAD_H + 15))
-  step("2", box)
+  -- 1.28.5: the scan button sits at the right edge (Refresh is gone: this button does it, and slow items are added
+  -- to the list by themselves)
+  box:SetPoint("TOPRIGHT", p, "TOPRIGHT", -18, -(HEAD_H + 15))
   -- "Only items within levels X and Y"
   p.within = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
   p.within:SetSize(22, 22)
-  p.within:SetPoint("TOPLEFT", 30, -(HEAD_H + 60))
-  step("1", p.within, -4)
+  p.within:SetPoint("TOPLEFT", 12, -(HEAD_H + 60))
   local t = p.within.text or p.within.Text or p.within:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   t:ClearAllPoints(); t:SetPoint("LEFT", p.within, "RIGHT", 2, 0); t:SetFontObject("GameFontHighlightSmall")
   t:SetText("Only items within levels")
@@ -869,14 +860,11 @@ function ns.BuildHunt(p, specSwitcher)
   -- the banner: what to do next (scan again, and why), or a summary of what the list below is
   local bn = CreateFrame("Frame", nil, p, "BackdropTemplate")
   UI.Skin(bn, C.row, C.line, 1)
-  bn:SetPoint("TOPLEFT", 30, -(HEAD_H + 86)); bn:SetPoint("RIGHT", p, "RIGHT", -18, 0); bn:SetHeight(26)
+  bn:SetPoint("TOPLEFT", 16, -(HEAD_H + 86)); bn:SetPoint("RIGHT", p, "RIGHT", -18, 0); bn:SetHeight(26)
   bn.text = UI.Text(bn, "GameFontHighlightSmall")
-  bn.text:SetPoint("LEFT", 10, 0); bn.text:SetPoint("RIGHT", bn, "RIGHT", -108, 0)
+  bn.text:SetPoint("LEFT", 10, 0); bn.text:SetPoint("RIGHT", bn, "RIGHT", -10, 0)
   bn.text:SetJustifyH("LEFT"); bn.text:SetWordWrap(false)
-  bn.btn = UI.Button(bn, 92, 20, "Scan now", function() ns.HuntScan() end)
-  bn.btn:SetPoint("RIGHT", -4, 0)
   p.banner = bn
-  step("3", bn)
   p.status = bn.text -- (older code paths)
   scroll, content = ns.MakeScroll(p, "TopRamenGearHuntScroll", -(HEAD_H + 118))
   p.empty = UI.Text(p, "GameFontHighlight", C.muted)
