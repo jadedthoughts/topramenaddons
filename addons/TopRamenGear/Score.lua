@@ -25,10 +25,13 @@ ns.DEFAULT_W = {
               int = 0.2, spi = 0.15, mp5 = 0.4, sta = 0.05, heal = 0, wdps = 0, str = 0, agi = 0, ap = 0, fap = 0,
               hit = 0, crit = 0, haste = 0, exp = 0, armor = 0, def = 0, dodge = 0, parry = 0, wskill = 0, hp = 0,
               holyres = 0, fireres = 0, natureres = 0, frostres = 0, shadowres = 0, arcaneres = 0 },
-  -- Restoration: per point, healing = 1. Order from the Wowhead Forever Restoration guide:
-  -- healing > crit > haste > Spirit > Intellect > mana per 5 > Stamina. Heals crit for 150% and HoTs can crit.
+  -- Restoration: per point, healing = 1. 1.28.1: from the level 60 guides (ConquestCapped 1 Dec, Icy Veins, RankedBoost):
+  -- healing > Intellect and Spirit > mana per 5 > crit > haste. Spirit also sizes Bloom (100% of Spirit when a
+  -- Rejuvenation or Regrowth runs out), so it heals as well as regenerates. Haste doesn't speed HoTs and Gift of the
+  -- Earthmother already puts Rejuvenation, Wild Growth and Swiftmend at the minimum global cooldown. Mana per 5 is
+  -- worth the most per point (it flows while casting) but is rare. Intellect also gets its spell crit added live.
   -- "+damage and healing" on an item counts as healing (see ns.Score), so sp itself is 0 here.
-  resto = { heal = 1.0, scrit = 0.75, shaste = 0.65, spi = 0.55, int = 0.3, mp5 = 0.4, sta = 0.1,
+  resto = { heal = 1.0, scrit = 0.45, shaste = 0.2, spi = 0.8, int = 0.4, mp5 = 1.4, sta = 0.05,
             sp = 0, spnature = 0, sparcane = 0, shit = 0, spen = 0, wdps = 0, str = 0, agi = 0, ap = 0, fap = 0,
             hit = 0, crit = 0, haste = 0, exp = 0, armor = 0, def = 0, dodge = 0, parry = 0, wskill = 0, hp = 0,
             holyres = 0, fireres = 0, natureres = 0, frostres = 0, shadowres = 0, arcaneres = 0 },
@@ -183,6 +186,13 @@ function ns.InitDB()
       if db.weights.bear[k] == v then db.weights.bear[k] = ns.DEFAULT_W.bear[k] end
     end
     db.weightsVersion = 9
+  end
+  -- 1.28.1: Restoration re-weighted to the level 60 guides (Intellect, Spirit and mana per 5 up; crit and haste down)
+  if (db.weightsVersion or 1) < 10 then
+    local old = { scrit = 0.75, shaste = 0.65, spi = 0.55, int = 0.3, mp5 = 0.4, sta = 0.1 }
+    local w = db.weights.resto
+    if w then for k, v in pairs(old) do if w[k] == v then w[k] = ns.DEFAULT_W.resto[k] end end end
+    db.weightsVersion = 10
   end
   ns.db = db
   return db
