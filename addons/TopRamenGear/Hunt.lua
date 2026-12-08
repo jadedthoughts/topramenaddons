@@ -65,7 +65,7 @@ end
 --   second half: scoring them (a little each frame, so the game stays smooth)
 ---------------------------------------------------------------------------
 local BUDGET = 3      -- ms of each frame while scoring
-local LIST_VERSION = 11 -- lists made by an older Gear are marked out of date (2: unique rings/trinkets fixed)
+local LIST_VERSION = 12 -- lists made by an older Gear are marked out of date (2: unique rings/trinkets fixed)
 local LOAD_MAX = 60   -- seconds to wait for items at most
 local STALL = 6       -- keep waiting while items still arrive; give up after this long with none (1.26.12: was 12)
 local scan = nil      -- { mode, phase = "load"/"score", done, total, co, ... } while scanning
@@ -126,8 +126,9 @@ local function candidates(lo, hi)
   -- would never arrive, and the scan would wait for them: skip them
   local exists = C_Item and C_Item.DoesItemExistByID
   local function addC(id, src)
-    if seen[id .. src.kind] then return end
-    seen[id .. src.kind] = true
+    local key = src.code or (id .. src.kind)
+    if seen[key] then return end
+    seen[key] = true
     if exists then local ok, yes = pcall(exists, id); if ok and yes == false then return end end
     out[#out + 1] = { id = id, src = src }
   end
@@ -142,10 +143,10 @@ local function candidates(lo, hi)
   -- or right after a restart the AH part skips everything the game hasn't sent yet
   if useSrc("ah") and ns.AHData then
     local d = ns.AHData()
-    local ids = {}
+    -- 1.28.2: one per saved listing code, so its full link is kept for the AH part (see ns.AHKeepLink)
     for code in pairs(d.items or {}) do
       local id = tonumber(code:match("item:(%d+)"))
-      if id and not ids[id] then ids[id] = true; addC(id, { kind = "AHLOAD" }) end
+      if id then addC(id, { kind = "AHLOAD", code = code }) end
     end
   end
   if useSrc("dungeons") and ns.DungeonList and ns.DungeonItems then
@@ -187,9 +188,12 @@ local function scoreAll(mode, lo, hi, cands)
   for i, c in ipairs(cands) do
     scan.done = i
     breathe()
+    -- 1.28.2: use the link and reading from the load phase. Asking the game again here failed for most items: by
+    -- the time thousands had loaded, the first ones (the crafted items) had dropped out of its item cache, and
+    -- every Grovekeeper piece was skipped as "not loaded".
     local link
-    if c.src.kind ~= "AHLOAD" then link = select(2, GetInfo(c.id)) end -- AH items are scored by the AH part below
-    local it = link and ns.ItemStats(link)
+    if c.src.kind ~= "AHLOAD" then link = c.link or select(2, GetInfo(c.id)) end -- AH items are scored by the AH part below
+    local it = c.it or (link and ns.ItemStats(link))
     if it and (it.pending or it.provisional) and ns.ItemStatsFresh then it = ns.ItemStatsFresh(link) end
     local crafted = c.src.kind == "CRAFTED"
     if crafted then
@@ -290,8 +294,9 @@ function ns.HuntScan()
       local loaded, read, n, r = 0, 0, 0, 0
       for i, c in ipairs(cands) do
         if not c.link then
-          local _, link = GetInfo(c.id)
+          local _, link = GetInfo(c.src.code or c.id)
           c.link = link
+          if link and c.src.code and ns.AHKeepLink then ns.AHKeepLink(c.src.code, link) end
           if not link and n < 60 and (c.askedAt or 0) < GetTime() - 3 then
             RequestItem(c.id)
             -- 1.26.8: asked before and still not here: ask for its whole tooltip too, which makes the game fetch it
@@ -305,7 +310,7 @@ function ns.HuntScan()
           -- effect item can come before the game has sent its stats (a weapon with no damage looks like a downgrade)
           if not c.read and r < 80 then
             local it = ns.ItemStats(c.link)
-            if not it or not (it.pending or it.provisional) then c.read = true end
+            if not it or not (it.pending or it.provisional) then c.read = true; c.it = it end
             r = r + 1
           end
           if c.read then read = read + 1 end

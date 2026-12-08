@@ -279,6 +279,12 @@ end
 
 -- okFn(requiredLevel): the level filter (default: this tab's "Only items within levels"; the Hunt List passes its own)
 -- gainFn: how to score (the Hunt List passes its remembered scores); noPairs: skip the hand pairs
+-- 1.28.2: the full link for each saved listing, once the game has sent it. A long scan (the Hunt List loads thousands
+-- of items) pushes early items out of the game's item cache, and asking again then returns nothing: 1,169 listings
+-- counted as "didn't load" though they had. Gear's own reading of each item is kept, so the link is all it needs.
+local fullLink = {}
+function ns.AHKeepLink(code, link) if code and link then fullLink[code] = link end end
+
 local function upgrades(mode, okFn, gainFn, noPairs, askMax)
   okFn = okFn or levelOK
   gainFn = gainFn or ns.Gain
@@ -294,7 +300,8 @@ local function upgrades(mode, okFn, gainFn, noPairs, askMax)
     count = count + 1
     if co and count % 150 == 0 then coroutine.yield() end
     -- the full link, from the short code we saved (asks the game for it if it isn't loaded yet)
-    local link = code:find("|H", 1, true) and code or select(2, GetInfo(code))
+    local link = code:find("|H", 1, true) and code or fullLink[code] or select(2, GetInfo(code))
+    if link then fullLink[code] = link end
     local it = link and ns.ItemStats(link)
     if not link then
       loading = loading + 1
