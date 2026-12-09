@@ -2,7 +2,7 @@
 ## Title: Top Ramen Commerce
 ## Notes: /traca opens the Azeroth Commerce Authority planner: the cheapest Waylaid crates to fill for Merchant's Favor (making materials yourself when that's cheaper), the cheapest crates for your Forged Delivery Receipts, and the cheapest Craftsman's Writs by zone, with a running total to Honored. Shopping goes to Auctionator.
 ## Author: Top Ramen
-## Version: 0.5.0
+## Version: 0.7.0
 ## IconTexture: Interface\AddOns\TopRamenACA\Media\trIcon
 ## SavedVariables: TopRamenACADB, TopRamenLauncherDB
 ## OptionalDeps: TopRamenCrafting, Auctionator

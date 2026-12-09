@@ -6,7 +6,7 @@ local C = UI.C
 local HX = UI.HEX
 
 local WIDTH, HEIGHT = 900, 600
-local MIN_W, MIN_H, MAX_W, MAX_H = 760, 460, 1600, 1100
+local MIN_W, MIN_H, MAX_W, MAX_H = 890, 460, 1600, 1100
 local ROW_H = 22
 local TOP_LIST = 200
 local MAX_CELLS = 5
@@ -81,6 +81,22 @@ local function layoutCells(owner, cells, left, cols, leftPad)
   left:SetPoint("RIGHT", owner, "RIGHT", -x - 4, 0)
 end
 
+-- the search box: every word typed must appear (in any order, any case)
+local function shown(...)
+  local q = W.query
+  if not q or q == "" then return true end
+  local hay = {}
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if v then hay[#hay + 1] = tostring(v) end
+  end
+  local text = table.concat(hay, " "):lower()
+  for word in q:gmatch("%S+") do
+    if not text:find(word, 1, true) then return false end
+  end
+  return true
+end
+
 local function num(n) return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n) end
 
 ---------------------------------------------------------------------------
@@ -122,7 +138,7 @@ local function getRow(i)
     local d = self.data
     if not d then return end
     if d.link and IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then ChatEdit_InsertLink(d.link); return end
-    if d.row then ns.TogglePick(d.row) end
+    if d.row then ns.TogglePick(d.row) elseif d.onClick then d.onClick() end
   end)
   rows[i] = r
   return r
@@ -213,6 +229,10 @@ local function fillFavor()
   local p = ns.plan
   local mf, gold = 0, 0
   for _, c in ipairs(p and p.favor or {}) do
+    if c.selected and c.best then mf, gold = mf + c.mf, gold + c.total end
+  end
+  for _, c in ipairs(p and p.favor or {}) do
+    if shown(c.name, c.source == "bag" and "bags" or nil) then
     local fill, total, cpm
     if c.best then
       fill = #c.best.comps == 0 and (HX.green .. "full - turn it in|r") or fillText(c.best.comps)
@@ -223,7 +243,6 @@ local function fillFavor()
     else
       fill, total, cpm = HX.red .. "couldn't read what it needs - see Crates|r", HX.dim .. "-|r", HX.dim .. "-|r"
     end
-    if c.selected and c.best then mf, gold = mf + c.mf, gold + c.total end
     local where = c.source == "bag" and (HX.green .. "  bags|r") or ""
     list[#list + 1] = {
       row = c.best and c or nil, icon = ns.itemIcon(c.id), link = c.link,
@@ -232,6 +251,7 @@ local function fillFavor()
         c.source == "bag" and (HX.dim .. "yours|r") or ns.money(c.price), fill },
       tooltip = crateTooltip(c),
     }
+    end
   end
   local short = p and p.status and p.status.favorShort or 0
   W.foot = string.format("Ticked: %s of %s Favor needed, for %s   %s~ estimated · * est. price|r%s",
@@ -243,8 +263,11 @@ end
 local function fillReceipt()
   local list = {}
   local n, gold = 0, 0
-  for i, r in ipairs(ns.plan and ns.plan.receipt or {}) do
+  for _, r in ipairs(ns.plan and ns.plan.receipt or {}) do
     if r.selected then n, gold = n + 1, gold + r.price end
+  end
+  for i, r in ipairs(ns.plan and ns.plan.receipt or {}) do
+    if shown(r.name) then
     list[#list + 1] = {
       row = r, icon = ns.itemIcon(r.id),
       left = ns.qualityHex(r.quality) .. r.name .. "|r",
@@ -257,6 +280,7 @@ local function fillReceipt()
         t:AddLine("Click to tick or untick it for the shopping list.", 0.72, 0.68, 0.61, true)
       end,
     }
+    end
   end
   local st = ns.plan and ns.plan.status
   W.foot = string.format("Ticked: %d crates for %s   %s%s rep each with a receipt · %d crates still needed|r",
@@ -304,7 +328,8 @@ local function writTooltip(r)
           r.gpr <= rg and 0.29 or 0.97, r.gpr <= rg and 0.87 or 0.44, r.gpr <= rg and 0.5 or 0.44, true)
       end
     end
-    if r.done then t:AddLine("Done today: it can be done again after the daily reset.", 0.97, 0.44, 0.44, true)
+    if r.done then t:AddLine("Done: since the Dec 8 hotfix each writ is a one-time quest. A spare copy of this writ can't be used, so sell it.", 0.97, 0.44, 0.44, true)
+    elseif r.locked then t:AddLine("Needs level " .. r.needLevel .. " (" .. ns.WRIT_TIER[w.tier].name .. " writs since Dec 8).", 0.97, 0.44, 0.44, true)
     else t:AddLine("Click to tick or untick it for the shopping list.", 0.72, 0.68, 0.61, true) end
   end
 end
@@ -314,19 +339,51 @@ local function fillWrits()
   local p = ns.plan
   local n, rep, gold = 0, 0, 0
   local rg = p and p.status.receiptGpr
+  for _, r in ipairs(p and p.writs and p.writs.rows or {}) do
+    if r.selected then n, rep, gold = n + 1, rep + r.rep, gold + (r.net or 0) end
+  end
+  if (W.query or "") == "" then
+    list[#list + 1] = { left = HX.gold .. "One-time quests|r" .. HX.dim .. "  (Dokimi or Marcy Baker)|r" }
+    for _, q in ipairs(ns.ONE_TIME or {}) do
+      local done = ns.OneTimeDone(q.title)
+      list[#list + 1] = {
+        indent = 4,
+        left = (done and (HX.dim .. q.title .. "|r") or q.title) .. HX.dim .. "  " .. (q.kind == "writs" and "3 writs" or "3 stocked crates") .. "|r",
+        cells = { done and (HX.green .. "done|r") or (HX.gold .. "to do|r"), q.favor .. " Favor", num(q.rep), "", "" },
+        tooltip = function(t)
+          t:AddLine(q.title)
+          t:AddLine(q.text, 1, 1, 1, true)
+          t:AddDoubleLine("Reward", num(q.rep) .. " rep, " .. q.favor .. " Merchant's Favor", 1, 1, 1, 1, 1, 1)
+          t:AddLine(done and "Marked done. Click to mark it not done." or
+            "Counted toward your goal until it's done. Turning it in marks it done; if you already did it, click to mark it done.", 0.72, 0.68, 0.61, true)
+        end,
+        onClick = function()
+          local c = ns.char()
+          c.quests = c.quests or {}
+          if done then c.quests[q.title] = nil else c.quests[q.title] = { t = time(), manual = true } end
+          ns.Recompute()
+        end,
+      }
+    end
+    list[#list + 1] = { left = " " }
+  end
   for _, z in ipairs(p and p.writs and p.writs.zones or {}) do
-    list[#list + 1] = { left = HX.gold .. z.name .. "|r", cells = { z.best and (HX.muted .. "from " .. ns.money(z.best) .. "|r") or "" } }
+    local header = false
     for _, r in ipairs(z.rows) do
       local w = r.w
-      if r.selected then n, rep, gold = n + 1, rep + r.rep, gold + (r.net or 0) end
+      if shown(w.item, w.writ, w.npc, z.name, w.prof, ns.WRIT_TIER[w.tier].name, r.done and "done" or nil, r.craft and "make" or nil) then
+      if not header then
+        header = true
+        list[#list + 1] = { left = HX.gold .. z.name .. "|r", cells = { z.best and (HX.muted .. "from " .. ns.money(z.best) .. "|r") or "" } }
+      end
       local name = (TIER_COLOR[w.tier] or "") .. w.tier .. "|r  " .. (r.done and (HX.dim .. w.item .. "|r") or w.item)
         .. (w.qty > 1 and (" x" .. w.qty) or "") .. HX.dim .. "  " .. w.npc .. "|r"
       local good = r.gpr and rg and r.gpr <= rg
       list[#list + 1] = {
-        row = (r.itemCost and not r.done) and r or nil, icon = r.itemId and ns.itemIcon(r.itemId) or nil, indent = 4,
+        row = (r.itemCost and not r.done and not r.locked) and r or nil, icon = r.itemId and ns.itemIcon(r.itemId) or nil, indent = 4,
         left = name,
         cells = {
-          r.done and (HX.dim .. "done today|r") or (r.gpr and ((good and HX.green or "") .. ns.money(r.gpr) .. (good and "|r" or "")) or (HX.dim .. "-|r")),
+          r.done and (HX.dim .. "done|r") or r.locked and (HX.red .. "level " .. r.needLevel .. "|r") or (r.gpr and ((good and HX.green or "") .. ns.money(r.gpr) .. (good and "|r" or "")) or (HX.dim .. "-|r")),
           r.net and ns.money(r.net) or (HX.dim .. "-|r"),
           tostring(math.floor(r.rep + 0.5)),
           r.owned > 0 and (HX.green .. "have it|r") or ns.money(r.price),
@@ -334,10 +391,11 @@ local function fillWrits()
         },
         tooltip = writTooltip(r),
       }
+      end
     end
   end
-  if #list == 0 then
-    list[1] = { wide = true, left = HX.muted .. "No writs in your bags or for sale yet. Scan the auction house (a full scan finds every writ).|r" }
+  if not (p and p.writs and #p.writs.rows > 0) and (W.query or "") == "" then
+    list[#list + 1] = { wide = true, left = HX.muted .. "No writs in your bags or for sale yet. Scan the auction house (a full scan finds every writ).|r" }
   end
   W.foot = string.format("Ticked: %d writs, %d rep for %s   %s%sgreen = cheaper than receipts (%s per rep)|r",
     n, math.floor(rep + 0.5), ns.money(gold), HX.dim, "", rg and ns.money(rg) or "?")
@@ -352,6 +410,7 @@ local function fillShop()
     list[#list + 1] = { left = HX.gold .. title .. "|r", cells = { ns.money(gold) } }
     if #items == 0 then list[#list + 1] = { left = HX.dim .. "nothing ticked|r", indent = 12 } end
     for _, e in ipairs(items) do
+      if shown(e.name, e.kind) then
       list[#list + 1] = {
         icon = e.id and ns.itemIcon(e.id) or nil, indent = 4,
         left = e.name,
@@ -360,6 +419,7 @@ local function fillShop()
             or e.kind == "item" and "item" or "material" },
         tooltip = e.id and function(t) t:SetHyperlink("item:" .. e.id) end or nil,
       }
+      end
     end
   end
   section("Favor crates  (Auctionator list \"Top Ramen: Favor crates\")", favorList, favorGold)
@@ -394,6 +454,7 @@ local function fillInsights()
     ins.receiptN > 0 and string.format(" (%.1f each)", ins.receiptRep / ins.receiptN) or "") }
   list[#list + 1] = { left = " " }
   for i, g in ipairs(ins.groups) do
+    if shown(g.key) then
     list[#list + 1] = {
       left = (i == 1 and g.cpm and (UI.STAR or (HX.gold .. "best|r")) .. " " or "") .. g.key,
       cells = { g.cpm and ns.money(g.cpm) or (HX.dim .. "-|r"), string.format("%d-%d", g.min or 0, g.max or 0),
@@ -406,6 +467,7 @@ local function fillInsights()
         t:AddLine("Gold per Favor uses what the plan said filling the crate would cost when you filled it.", 0.72, 0.68, 0.61, true)
       end,
     }
+    end
   end
   local q = { "Common", "Uncommon", "Rare", "Epic" }
   local any = false
@@ -423,8 +485,8 @@ local function fillInsights()
     list[#list + 1] = { left = "   " .. ns.WRIT_TIER[tier].name, cells = { ns.money(c), "", seen > 0 and "learned" or "estimate", tostring(seen) } }
   end
   local doneN = 0
-  for _, w in ipairs(ns.WRITS) do if ns.WritDoneToday(w.item) then doneN = doneN + 1 end end
-  list[#list + 1] = { wide = true, left = HX.dim .. "Writs done today: " .. doneN .. " (each can be done again after the daily reset)|r" }
+  for _, w in ipairs(ns.WRITS) do if ns.WritDone(w.item) then doneN = doneN + 1 end end
+  list[#list + 1] = { wide = true, left = HX.dim .. "Writs done: " .. doneN .. " of " .. #ns.WRITS .. " (one-time quests since the Dec 8 hotfix; coin is learned from turn-ins since then)|r" }
   if ins.turnins == 0 then
     list[#list + 1] = { wide = true, left = HX.muted .. "Turn in a few Sealed crates and this tab learns which crates pay the most Favor, and what each Favor costs you.|r" }
   end
@@ -440,6 +502,9 @@ local function fillCrates()
   table.sort(names)
   for _, name in ipairs(names) do
     local d = defs[name]
+    local optText = {}
+    for _, o in ipairs(d.options or {}) do optText[#optText + 1] = ns.DescribeOption(o) end
+    if shown(name, table.concat(optText, " ")) then
     local s = ns.db().sightings[name]
     local opts = d.options or {}
     local first = opts[1] and ns.DescribeOption(opts[1]) or (HX.red .. "couldn't read it|r")
@@ -459,8 +524,9 @@ local function fillCrates()
       end,
     }
     for i = 2, #opts do list[#list + 1] = { left = "", cells = { "", ns.DescribeOption(opts[i]) } } end
+    end
   end
-  if #list == 0 then list[1] = { wide = true, left = HX.muted .. "No crates seen yet. Pick one up, or scan the auction house.|r" } end
+  if #list == 0 and (W.query or "") == "" then list[1] = { wide = true, left = HX.muted .. "No crates seen yet. Pick one up, or scan the auction house.|r" } end
   W.foot = "Read from each crate's tooltip. Wrong? /traca dump prints your crates' tooltips; /traca define fixes one."
   return list
 end
@@ -475,7 +541,9 @@ local function updateBoxes()
   local rep = st.rep
   if rep then
     setBox(W.boxRep, string.format("%s %s / %s", rep.label, num(rep.cur), num(rep.max)),
-      st.toHonored > 0 and (num(st.toHonored) .. " rep to Honored") or (HX.green .. "Honored!|r"))
+      st.toHonored <= 0 and (HX.green .. "Honored!|r")
+        or (st.questRep or 0) > 0 and (num(st.toHonored) .. " to Honored · " .. num(st.questRep) .. " from quests")
+        or (num(st.toHonored) .. " rep to Honored"))
     W.repBar:SetValue(rep.max > 0 and rep.cur / rep.max or 0)
   else
     setBox(W.boxRep, HX.dim .. "not found|r", "open your Reputation panel once")
@@ -523,7 +591,9 @@ function ns.Refresh()
   for _, b in ipairs({ W.lists, W.goal, W.clear }) do b:SetShown(tickTab) end
   W.makes:SetShown(tab == "favor" or tab == "shop")
   local empty
-  if #list == 0 then
+  if #list == 0 and (W.query or "") ~= "" then
+    empty = "Nothing here matches \"" .. W.query .. "\"."
+  elseif #list == 0 then
     if tab == "favor" then
       empty = "No crates yet. Pick up a Waylaid crate, or open the auction house and click the AH Database box."
     elseif tab == "receipt" then
@@ -702,7 +772,7 @@ local function build()
   for _, t in ipairs({
     { "favor", "Favor crates", 120, "Crates to fill for Merchant's Favor, cheapest gold per Favor first. Your bag crates are planned first, with your own materials." },
     { "receipt", "Receipt crates", 120, "The cheapest Waylaid crates of any kind, to put a Forged Delivery Receipt on for reputation." },
-    { "writs", "Writs", 84, "Craftsman's Writs you could do today (in your bags or for sale), by zone: the writ, plus the item it asks for (bought or made), minus the coin you get back. Green: cheaper rep than the receipt route. Each writ can be done once a day." },
+    { "writs", "Writs", 84, "Craftsman's Writs you could do today (in your bags or for sale), by zone: the writ, plus the item it asks for (bought or made), minus the coin you get back. Green: cheaper rep than the receipt route. Since the Dec 8 hotfix each writ is a one-time quest worth 175 / 225 / 300 rep. The one-time quests You're Hired! and Special Deliveries are at the top." },
     { "shop", "Shopping", 100, "Everything you've ticked, ready to send to Auctionator." },
     { "insights", "Insights", 100, "What your turn-ins have taught it: which crates pay the most Favor, and what each Favor really costs." },
     { "crates", "Crates", 90, "What every crate asks for, read from its tooltip." },
@@ -737,6 +807,37 @@ local function build()
     function() return ns.settings().craft ~= false end, function(v) ns.settings().craft = v end)
   W.craft:SetPoint("RIGHT", W.bags.text, "LEFT", -14, 0)
   W.status:SetPoint("RIGHT", W.craft.text, "LEFT", -16, 0)
+
+  -- search: filters every list by name (crate, item, zone, customer...)
+  local search = CreateFrame("EditBox", "TopRamenACASearch", frame, "InputBoxTemplate")
+  search:SetSize(190, 20)
+  search:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -36, -171)
+  search:SetAutoFocus(false)
+  search:SetMaxLetters(60)
+  search.hint = label(search, HX.dim .. "Search (e.g. Artisan)|r")
+  search.hint:SetPoint("LEFT", 2, 0)
+  search:SetScript("OnTextChanged", function(self)
+    local t = ns.trim(self:GetText() or ""):lower()
+    search.hint:SetShown(t == "" and not self:HasFocus())
+    W.clearSearch:SetShown(t ~= "")
+    if t ~= W.query then
+      W.query = t
+      W.scroll:SetVerticalScroll(0)
+      ns.Refresh()
+    end
+  end)
+  search:SetScript("OnEditFocusGained", function() search.hint:Hide() end)
+  search:SetScript("OnEditFocusLost", function(self) search.hint:SetShown((self:GetText() or "") == "") end)
+  search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  tip(search, "Search", "Shows only the rows with every word you type: \"Artisan\" shows the Artisan crates, \"fabrics\" the fabric crates, \"Felwood\" or a customer's name the writs there. Ticks and totals still count everything you've ticked.")
+  W.search = search
+  W.clearSearch = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+  W.clearSearch:SetSize(22, 22)
+  W.clearSearch:SetPoint("LEFT", search, "RIGHT", 2, 0)
+  W.clearSearch:SetScript("OnClick", function() search:SetText(""); search:ClearFocus() end)
+  W.clearSearch:Hide()
+  tip(W.clearSearch, "Clear the search")
 
   local well = UI.Panel(frame, C.well)
   well:SetPoint("TOPLEFT", 12, -TOP_LIST); well:SetPoint("BOTTOMRIGHT", -12, 44)

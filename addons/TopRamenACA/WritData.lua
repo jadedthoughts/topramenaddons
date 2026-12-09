@@ -5,10 +5,22 @@
 
 local _, ns = ...
 
+-- December 8, 2026 hotfix: more rep and gold, Expert needs level 20 and Artisan level 35,
+-- and every writ is a one-time quest (they were daily). Gold is "up to" an amount, so the starting
+-- estimate is half of that until your own turn-ins show what it really pays.
+ns.WRIT_CHANGED = 1796688000 -- Dec 8, 2026: coin seen before this was the old payout
 ns.WRIT_TIER = {
-  J = { name = "Journeyman", rep = 75, coin = 3300 },  -- coin pouch about 22-45s
-  E = { name = "Expert", rep = 125, coin = 7000 },     -- about 50-90s
-  A = { name = "Artisan", rep = 200, coin = 7500 },    -- about 75s on average
+  J = { name = "Journeyman", rep = 175, max = 10000, coin = 5000, level = 0 },   -- up to 1g
+  E = { name = "Expert", rep = 225, max = 25000, coin = 12500, level = 20 },     -- up to 2g 50s
+  A = { name = "Artisan", rep = 300, max = 60000, coin = 30000, level = 35 },    -- up to 6g
+}
+
+-- one-time quests from Dokimi or Marcy Baker (Dec 8, 2026)
+ns.ONE_TIME = {
+  { title = "You're Hired!", rep = 3000, favor = 25, kind = "crates", n = 3,
+    text = "Turn in 3 more stocked (Sealed) Waylaid Crates. Needs a Shipping Label. Gives a Sealed Journeyman Writ too." },
+  { title = "Special Deliveries", rep = 4000, favor = 30, kind = "writs", n = 3,
+    text = "Fulfill 3 Craftsman's Writs (ones done since Dec 8 count). Needs You're Hired! first. Gives your choice of a Sealed writ too." },
 }
 
 local W = {

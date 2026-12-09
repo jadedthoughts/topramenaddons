@@ -54,11 +54,11 @@
     {
       "folder": "TopRamenACA",
       "title": "Top Ramen Commerce",
-      "version": "0.5.0",
+      "version": "0.7.0",
       "notes": "/traca opens the Azeroth Commerce Authority planner: the cheapest Waylaid crates to fill for Merchant's Favor (making materials yourself when that's cheaper), the cheapest crates for your Forged Delivery Receipts, and the cheapest Craftsman's Writs by zone, with a running total to Honored. Shopping goes to Auctionator.",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenACA-0.5.0.zip",
-      "size": 100980,
-      "sha256": "4c78264de9f871d5d47627db60af146d95dfb72cbc667d34a3df22b2eebc705b"
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenACA-0.7.0.zip",
+      "size": 104216,
+      "sha256": "9f8666659d22180975aaca286fd0eec69f92de311cc586c22a78daaaf478f2bc"
     },
     {
       "folder": "TopRamenMap",

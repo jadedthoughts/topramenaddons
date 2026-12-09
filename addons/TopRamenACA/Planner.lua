@@ -169,15 +169,26 @@ function ns.Status(bag)
   local favor = ns.favor()
   local per = ns.repPerReceipt()
   local toHonored = rep and rep.toHonored or 0
-  local need = math.ceil(toHonored / per)              -- receipt turn-ins still to do
+  -- the one-time quests (You're Hired!, Special Deliveries) still to do count toward the goal
+  local questRep, questFavor, quests = 0, 0, {}
+  for _, q in ipairs(ns.ONE_TIME or {}) do
+    if not (ns.OneTimeDone and ns.OneTimeDone(q.title)) then
+      questRep, questFavor = questRep + q.rep, questFavor + q.favor
+      quests[#quests + 1] = q
+    end
+  end
+  local afterQuests = math.max(0, toHonored - questRep)
+  local need = math.ceil(afterQuests / per)              -- receipt turn-ins still to do
   local owned = bag and bag.receipts or 0              -- receipts not used yet
   local containers = bag and bag.containers or 0       -- receipts already on a crate, ready to hand in
   local toBuy = math.max(0, need - owned - containers)
   local favorNeeded = toBuy * ns.RECEIPT_COST
   return { rep = rep, favor = favor, perReceipt = per, toHonored = toHonored, receiptsNeeded = need,
+    questRep = questRep, questFavor = questFavor, quests = quests, afterQuests = afterQuests,
     receiptsOwned = owned, containers = containers, receiptsToBuy = toBuy, favorNeeded = favorNeeded,
     cratesNeeded = math.max(0, need - containers),   -- Waylaid crates still to buy for receipts
-    favorShort = math.max(0, favorNeeded - (favor or 0)),
+    -- the Favor the one-time quests pay counts toward what you still need
+    favorShort = math.max(0, favorNeeded - (favor or 0) - questFavor),
     canBuyNow = math.floor((favor or 0) / ns.RECEIPT_COST) }
 end
 
@@ -372,15 +383,23 @@ function ns.PickGoal()
   local p = ns.plan
   if not p then return end
   local st = p.status
-  -- writs first: every one not done today that's cheaper rep than the receipt route
-  local writRep = ns.PickWritsForGoal and ns.PickWritsForGoal() or 0
-  local left = math.max(0, st.toHonored - writRep)
+  -- writs first: every one you can still do that's cheaper rep than the receipt route
+  -- (and the 3 cheapest regardless, while Special Deliveries is still to do)
+  local wantWrits, wantCrates = 0, 0
+  for _, q in ipairs(st.quests or {}) do
+    if q.kind == "writs" then wantWrits = q.n elseif q.kind == "crates" then wantCrates = q.n end
+  end
+  local writRep, writN = 0, 0
+  if ns.PickWritsForGoal then writRep, writN = ns.PickWritsForGoal(wantWrits) end
+  local left = math.max(0, st.afterQuests - writRep)
   local need = math.ceil(left / st.perReceipt)
   local crates = math.max(0, need - st.containers)
-  local favorShort = math.max(0, math.max(0, need - st.receiptsOwned - st.containers) * ns.RECEIPT_COST - (st.favor or 0))
-  local mf = 0
+  local favorShort = math.max(0, math.max(0, need - st.receiptsOwned - st.containers) * ns.RECEIPT_COST - (st.favor or 0) - (st.questFavor or 0))
+  local mf, crates_ = 0, 0
   for _, c in ipairs(p.favor) do
-    local on = c.best ~= nil and mf < favorShort
+    -- You're Hired! wants 3 stocked crates even if no Favor is needed
+    local on = c.best ~= nil and (mf < favorShort or crates_ < wantCrates)
+    if on then crates_ = crates_ + 1 end
     c.selected = on
     ns.picks[c.key] = on
     if on then mf = mf + c.mf end
@@ -389,13 +408,21 @@ function ns.PickGoal()
     r.selected = i <= crates
     ns.picks[r.key] = r.selected
   end
+  if (st.questRep or 0) > 0 then
+    ns.say(("counting %d rep from the one-time quests still to do (%s)."):format(st.questRep,
+      table.concat((function() local t = {} for _, q in ipairs(st.quests) do t[#t + 1] = q.title end return t end)(), ", ")))
+  end
   if writRep > 0 then
-    ns.say(("ticked writs worth %d rep (cheaper than receipts), so %d receipt turn-ins are left."):format(math.floor(writRep + 0.5), need))
+    ns.say(("ticked %d writs worth %d rep, so %d receipt turn-ins are left."):format(writN, math.floor(writRep + 0.5), need))
+  end
+  if wantWrits > 0 and writN < wantWrits then
+    ns.say(("Special Deliveries needs %d writs, but only %d can be done right now. Scan again later for more."):format(wantWrits, writN))
   end
   if favorShort > 0 and mf < favorShort then
     ns.say(("ticked every crate that can be filled: about %d Favor of the %d you still need. Scan again later for more crates."):format(math.floor(mf + 0.5), favorShort))
   end
-  if st.receiptsNeeded == 0 then ns.say("you're already Honored.")
+  if st.toHonored <= 0 then ns.say("you're already Honored.")
+  elseif need == 0 then ns.say("no receipts needed: the quests and writs ticked cover the rest of the way to Honored.")
   elseif #p.receipt < crates then
     ns.say(("ticked all %d crates for sale; you need %d for Honored. Scan again later for more."):format(#p.receipt, crates))
   end

@@ -5,7 +5,7 @@
 
 local ADDON, ns = ...
 
-ns.VERSION = "0.5.0"
+ns.VERSION = "0.7.0"
 
 -- game data (Wowhead's Forever guide, Nov 2026)
 ns.CURRENCY_ID     = 3402                     -- Merchant's Favor
