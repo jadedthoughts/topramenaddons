@@ -867,12 +867,21 @@ end
 
 local function sharing() return not (db and db.settings and db.settings.shareGuild == false) end
 
--- my own codes, one per profession, named as the guild roster names me
+-- professions I have right now (from the skills list); a profession I dropped stays in my saved data
+local function activeProfessions()
+  local set, any = {}, false
+  for _, sk in ipairs(readSkills()) do set[sk.name] = true; any = true end
+  return any and set or nil -- nil when the skills list couldn't be read: then keep everything
+end
+
+-- my own codes, one per profession I still have, named as the guild roster names me
 local function myCodes()
-  local out = {}
+  local out, active = {}, activeProfessions()
   for prof in pairs(charData().professions or {}) do
-    local code = shareCode(prof)
-    if code then out[#out + 1] = code end
+    if not active or active[prof] then
+      local code = shareCode(prof)
+      if code then out[#out + 1] = code end
+    end
   end
   return out
 end
@@ -906,6 +915,23 @@ local function storeCode(code, who)
   return true
 end
 
+-- Who may collect: only the Guild Master (guild rank 0). The rank comes from the guild roster, so it can't
+-- be faked, and every guildmate's addon checks it before answering.
+local COLLECT_RANKS = { [0] = true }
+local function rankOf(who)
+  if not (GetNumGuildMembers and GetGuildRosterInfo) then return nil end
+  for i = 1, (GetNumGuildMembers() or 0) do
+    local ok, name, _, rankIndex = pcall(GetGuildRosterInfo, i)
+    if ok and name and clean(shortName(name)):lower() == who:lower() then return rankIndex end
+  end
+  return nil
+end
+local function mayCollect(who) local r = rankOf(who); return r ~= nil and COLLECT_RANKS[r] == true end
+function ns.CanCollect()
+  if IsGuildLeader and IsGuildLeader() then return true end
+  return mayCollect(myName())
+end
+
 local lastAnswer = 0
 local function answer()
   if not sharing() or time() - lastAnswer < 20 then return end
@@ -931,7 +957,7 @@ local function onAddonMessage(prefix, text, channel, sender)
   if who == myName() then return end
   local kind = text:sub(1, 1)
   if kind == "Q" then
-    answer()
+    if mayCollect(who) then answer() end -- only the Guild Master may collect
   elseif kind == "A" then
     local n = tonumber(text:match("^A|(%d+)$"))
     if collecting() and n then
@@ -939,6 +965,7 @@ local function onAddonMessage(prefix, text, channel, sender)
       say(n > 0 and (who .. " is sending " .. n .. " profession" .. (n == 1 and "" or "s") .. "...") or (who .. " has no professions recorded yet."))
     end
   elseif kind == "H" then
+    if not collecting() then return end -- answers are for whoever collects; everyone else ignores them
     local id, n = text:match("^H|(%d+)|(%d+)$")
     if id then incoming[who .. "|" .. id] = { n = tonumber(n), pieces = {}, got = 0, at = time() } end
   elseif kind == "D" then
@@ -965,17 +992,23 @@ local COLLECT_SECONDS = 60 -- how long guildmates get to answer
 -- my codes saved earlier under my first name only: the full name replaces them
 local function dropShortSelf()
   local short, full = clean(shortName(UnitName and UnitName("player") or "?")), myName()
-  if short == full then return end
+  local active = activeProfessions()
   for key in pairs(db.guildCodes or {}) do
-    if key:match("^(.-)|") == short then db.guildCodes[key] = nil end
+    local who, prof = key:match("^(.-)|(.*)$")
+    -- saved under my first name only, or a profession of mine I've since dropped
+    if (who == short and short ~= full) or (who == full and active and not active[prof]) then db.guildCodes[key] = nil end
   end
-  if db.guild then db.guild[short] = nil end
+  if db.guild and short ~= full then db.guild[short] = nil end
+  if db.guild and db.guild[full] and active then
+    for prof in pairs(db.guild[full]) do if not active[prof] then db.guild[full][prof] = nil end end
+  end
 end
 
 -- ask every online guildmate with this version for their codes
 function ns.CollectGuildRecipes()
   if not (IsInGuild and IsInGuild()) then say("you're not in a guild."); return end
   if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then say("this game version can't send addon messages."); return end
+  if not ns.CanCollect() then say("only the Guild Master can collect recipes. Use Share these recipes on the Recipes tab to send yours."); return end
   dropShortSelf()
   for _, code in ipairs(myCodes()) do storeCode(code, myName()) end -- mine go in the list too
   collect = { at = time(), codes = 0, people = {}, answering = {} }
@@ -1026,6 +1059,12 @@ function ns.AllGuildCodes()
   for _, k in ipairs(keys) do lines[#lines + 1] = db.guildCodes[k] end
   return table.concat(lines, "\n"), #lines
 end
+-- the guild's Top Ramen Professions Directory: addons can't open a browser, so show the link ready to copy
+ns.DIRECTORY_URL = "https://topramen-crafting.netlify.app/"
+function ns.ShowDirectoryLink()
+  showWindow("Top Ramen Professions Directory: press Ctrl+C to copy the link, then paste it in your browser", ns.DIRECTORY_URL)
+end
+
 function ns.ShowAllGuildCodes()
   local text, n = ns.AllGuildCodes()
   if n == 0 then say("no codes yet: click Collect recipes first."); return end
@@ -1548,6 +1587,9 @@ local function craftCommand(msg)
       say("recorded: " .. name .. " (" .. c .. " recipes, read at skill " .. tostring(p.scannedRank) .. ")"); n = n + 1
     end
     if n == 0 then say("no professions recorded yet") end
+    return true
+  elseif cmd == "directory" or cmd == "site" then
+    ns.ShowDirectoryLink()
     return true
   elseif cmd == "share" then
     -- /trc share [profession]: the share code for a profession (the one picked in the planner if none is named)

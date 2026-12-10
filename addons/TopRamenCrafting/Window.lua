@@ -1238,12 +1238,12 @@ local function render()
     if ns.guildProgress and ns.guildProgress() then when, mark, color = "reading...", WAITING, WARN end
     W.guildRefresh.text:SetText("Refresh guild list    " .. DIM .. "Last:|r " .. color .. when .. "|r  " .. mark)
     W.guildRefresh:Show(); W.guildSearch:Show(); W.guildSearchLabel:Show()
-    W.collect:Show(); W.copyCodes:Show(); W.shareGuild:Show()
+    W.collect:Show(); W.copyCodes:Show(); W.shareGuild:Show(); W.dirLink:Show()
+    if ns.CanCollect and ns.CanCollect() then W.collect:Enable() else W.collect:Disable() end
     W.shareGuild:SetChecked(settings().shareGuild ~= false)
     W.summary:SetPoint("RIGHT", frame, "RIGHT", -250, 0)
   else
-    W.guildRefresh:Hide(); W.guildSearch:Hide(); W.guildSearchLabel:Hide(); W.collect:Hide(); W.copyCodes:Hide(); W.shareGuild:Hide()
-    W.collect:Hide(); W.copyCodes:Hide(); W.shareGuild:Hide()
+    W.guildRefresh:Hide(); W.guildSearch:Hide(); W.guildSearchLabel:Hide(); W.collect:Hide(); W.copyCodes:Hide(); W.shareGuild:Hide(); W.dirLink:Hide()
     if tab ~= "pick" then W.summary:SetPoint("RIGHT", frame, "RIGHT", -20, 0) end
   end
   if ns.RefreshShopPanel then ns.RefreshShopPanel() end
@@ -1565,7 +1565,7 @@ local function build()
     end
     W.collect = button(frame, "Collect recipes", 140, 26, function() if ns.CollectGuildRecipes then ns.CollectGuildRecipes() end end)
     W.collect:SetPoint("LEFT", W.guildRefresh, "RIGHT", 8, 0)
-    W.collect:SetWidth(200)
+    W.collect:SetWidth(180)
     -- while collecting: a green bar fills over the minute guildmates have to answer, with what has arrived
     do
       local b = W.collect
@@ -1592,10 +1592,13 @@ local function build()
         end
       end)
     end
-    tip(W.collect, "Collect recipes", "Asks every online guildmate running Top Ramen Crafting 2.7.0 or later for their profession recipes. Their addons answer by themselves over the next minute; their recipes then show here and in the search.")
+    tip(W.collect, "Collect recipes", "Asks every online guildmate running Top Ramen Crafting for their profession recipes. Their addons answer by themselves over the next minute; their recipes then show here and in the search.\n\nOnly the Guild Master can collect.")
     W.copyCodes = button(frame, "Copy all codes", 130, 26, function() if ns.ShowAllGuildCodes then ns.ShowAllGuildCodes() end end)
     W.copyCodes:SetPoint("LEFT", W.collect, "RIGHT", 8, 0)
     tip(W.copyCodes, "Copy all codes", "Every profession code collected from the guild, plus your own, in one box to copy: paste them to whoever updates the Top Ramen Professions Directory.")
+    W.dirLink = button(frame, "Directory", 100, 26, function() if ns.ShowDirectoryLink then ns.ShowDirectoryLink() end end)
+    W.dirLink:SetPoint("BOTTOMRIGHT", -14, 12)
+    tip(W.dirLink, "Top Ramen Professions Directory", "Shows the link to the guild's crafting directory web page, ready to copy (addons can't open a browser).")
     W.shareGuild = checkbox(frame, "Share my recipes with the guild", function(self) settings().shareGuild = self:GetChecked() and true or false end)
     W.shareGuild:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -214, -294)
     tip(W.shareGuild, "Share my recipes with the guild", "When a guildmate clicks Collect recipes, your addon sends them your professions, skill and recipes. Untick to keep yours to yourself.")
