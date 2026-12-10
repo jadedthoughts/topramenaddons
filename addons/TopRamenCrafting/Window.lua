@@ -221,7 +221,7 @@ end
 -- pixel position and width of a column; money-maker columns leave room for the + / - controls
 local function colPos(name, col)
   local left = (name == "plan" or name == "money" or name == "pick" or name == "flips") and CHECK_W or 0
-  local w = listWidth() - left - ((name == "money" or name == "pick") and MAKE_W or 0) - ((name == "guild" or name == "flips") and OPEN_W or 0)
+  local w = listWidth() - left - ((name == "money" or name == "pick") and MAKE_W or 0) - (name == "flips" and OPEN_W or 0)
   return 4 + left + col[1] * w, col[2] * w
 end
 local HEADERS = {
@@ -229,7 +229,7 @@ local HEADERS = {
   money = { "Recipe", "Materials", "Sells for", "Profit each" },
   pick = { "Recipe", "Materials each", "Sells for", "Profit each" },
   shop = { "Material", "Need", "Have", "Buy", "Where", "Total" },
-  guild = { "Guildmate", "Profession", "Skill", "Recipes", "Link" },
+  guild = { "Guildmate", "Profession", "Skill", "Recipes", "Updated" },
   flips = { "Item", "Cheap units", "AH price", "Vendor pays", "Profit" },
 }
 
@@ -597,23 +597,8 @@ local function renderGuild(n)
     local skill = rec and rec.rank and rec.rank > 0 and (rec.rank .. "/" .. tostring(rec.max or "?")) or (DIM .. "-|r")
     local count = rec and tostring(rec.count or 0) or (DIM .. "-|r")
     n = n + 1
-    local g = guids[who]
-    local otherRealm = g and ns.sameRealm and not ns.sameRealm(g)
-    local guid = not link and not otherRealm and ns.canBuildLink and ns.canBuildLink(prof) and g
-    setRow(n, "guild", { nameText, prof, skill, count,
-      link and (shortDate(link.seen) .. (link.built and (DIM .. " built|r") or "")) or (guid and (DIM .. "can build|r")) or
-      (otherRealm and (DIM .. "needs their link|r")) or (DIM .. "no|r") })
-    if (link or guid) and on then -- profession windows only open while the person is online
-      local r = rows[n]
-      r.OnOpen = function()
-        if link then
-          if SlashCmdList and SlashCmdList.TOPRAMENCRAFT then SlashCmdList.TOPRAMENCRAFT("relink " .. linkName .. " " .. linkProf) end
-        else
-          ns.openBuiltLink(who, prof)
-        end
-      end
-      r.open:Show()
-    end
+    -- when their recipes were last collected (shared code, or their profession window opened)
+    setRow(n, "guild", { nameText, prof, skill, count, (rec and rec.seen and rec.seen > 0) and shortDate(rec.seen) or (DIM .. "-|r") })
   end
 
   local q = W.guildSearch and (W.guildSearch:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
@@ -631,8 +616,8 @@ local function renderGuild(n)
       "|r" .. DIM .. " since " .. date("%I:%M %p", st.at):gsub("^0", "") .. ". Copy all codes gives them to you to paste.|r"
   end
   W.fresh:SetText((IsInGuild and IsInGuild()) and collected or (WARN .. "You're not in a guild. Links people send you still show below.|r"))
-  W.summary:SetText(("%d profession entries in the guild    %d recipe lists known    %d saved links\n%s"):format(people, recordedCount, linkedCount,
-    DIM .. "Click a profession to fold it. Open shows an online guildmate's profession and saves their recipes.|r"))
+  W.summary:SetText(("%d profession entries in the guild    %d recipe lists known\n%s"):format(people, recordedCount,
+    DIM .. "Click a profession to fold it. Updated is when a guildmate's recipes were last collected.|r"))
 
   -- everyone we know about, grouped by profession: the guild list, then people who linked a profession
   local groups, seen = {}, {}
