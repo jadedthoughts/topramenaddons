@@ -846,6 +846,13 @@ function ns.Score(items, mode, base, scen)
       local b = base.hit or 0
       local full = capped(cp.hit, b, v)
       s = s + (w.hit or 0) * (full + DW_WHITE * math.max(0, capped(cp.dw, b, v) - full))
+    -- 1.28.8: a tank attacks from the front, where the boss parries too: expertise past the dodge cap (6.5%) still
+    -- takes parries off, up to 14% against a raid boss (Icy Veins, Forever Protection Warrior stats). It counts half
+    -- there, since it removes only parries.
+    elseif k == "exp" and cp.exp and base and ns.IsTank(mode) and ns.CapTarget() == "raid" then
+      local b = base.exp or 0
+      local full = capped(cp.exp, b, v)
+      s = s + (w.exp or 0) * (full + 0.5 * math.max(0, capped(cp.exp + 75, b, v) - full))
     elseif cp[k] and base then s = s + (w[k] or 0) * capped(cp[k], base[k] or 0, v)
     else s = s + (w[k] or 0) * v end
   end
