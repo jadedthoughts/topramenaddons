@@ -777,6 +777,18 @@ end
 -- (and, later, other players' addons) read it. Format, on one line:
 --   TRC1;<character>;<class>;<profession>;<skill>;<max skill>;<when>;<itemID>[:<recipe spell ID>]=<recipe name>;...
 -- Names never contain ";" or "=".
+-- my name as the guild roster shows it ("First Last"); the game's UnitName gives only the first name
+local fullName
+local function myName()
+  if fullName then return fullName end
+  local me = UnitGUID and UnitGUID("player")
+  if me then
+    for name, guid in pairs(knownGUIDs()) do if guid == me then fullName = name; return name end end
+  end
+  return clean(shortName(UnitName and UnitName("player") or "?"))
+end
+ns.myName = myName
+
 local function shareCode(prof)
   local c = charData()
   local p = c.professions and c.professions[prof]
@@ -784,7 +796,7 @@ local function shareCode(prof)
   local rank, max = p.rank or p.scannedRank or 0, p.max or 0
   for _, s in ipairs(readSkills()) do if s.name == prof then rank, max = s.rank, s.max end end
   local function safe(t) return (tostring(t or ""):gsub("[;=\r\n]", " ")) end
-  local name = UnitName and UnitName("player") or "?"
+  local name = myName()
   local class = UnitClass and select(2, UnitClass("player")) or ""
   local list = {}
   for rname, r in pairs(p.recipes or {}) do
@@ -824,6 +836,7 @@ end
 -- (it reaches guildmates on every home realm). Collect asks; every guildmate running this version
 -- answers with a code per profession, unless they turned "Share my recipes with the guild" off.
 --   Q              ask for everyone's codes
+--   A|n            "I'm sending n professions" (2.7.1 and later)
 --   H|id|n         a code is coming in n pieces
 --   D|id|i|piece   piece i of that code
 -- db.guildCodes["Name|Profession"] = code (the newest one heard)
@@ -852,7 +865,6 @@ local function queue(text)
   if not sending and C_Timer and C_ChatInfo and C_ChatInfo.SendAddonMessage then sending = true; C_Timer.After(0.1, sendNext) end
 end
 
-local function myName() return clean(shortName(UnitName and UnitName("player") or "?")) end
 local function sharing() return not (db and db.settings and db.settings.shareGuild == false) end
 
 -- my own codes, one per profession, named as the guild roster names me
@@ -898,7 +910,9 @@ local lastAnswer = 0
 local function answer()
   if not sharing() or time() - lastAnswer < 20 then return end
   lastAnswer = time()
-  for _, code in ipairs(myCodes()) do
+  local codes = myCodes()
+  queue("A|" .. #codes)
+  for _, code in ipairs(codes) do
     nextCodeId = nextCodeId + 1
     local id = (time() % 100000) * 10 + nextCodeId % 10
     local n = math.ceil(#code / PIECE)
@@ -909,6 +923,8 @@ end
 
 local incoming = {}          -- sender|id -> { n, pieces, got }
 local collect = { at = nil, codes = 0, people = {} }
+-- report in chat only to whoever is collecting, for a few minutes after they asked
+local function collecting() return collect.at and time() - collect.at < 300 end
 local function onAddonMessage(prefix, text, channel, sender)
   if prefix ~= PREFIX or channel ~= "GUILD" or not db then return end
   local who = clean(shortName(sender))
@@ -916,6 +932,12 @@ local function onAddonMessage(prefix, text, channel, sender)
   local kind = text:sub(1, 1)
   if kind == "Q" then
     answer()
+  elseif kind == "A" then
+    local n = tonumber(text:match("^A|(%d+)$"))
+    if collecting() and n then
+      collect.answering[who] = n
+      say(n > 0 and (who .. " is sending " .. n .. " profession" .. (n == 1 and "" or "s") .. "...") or (who .. " has no professions recorded yet."))
+    end
   elseif kind == "H" then
     local id, n = text:match("^H|(%d+)|(%d+)$")
     if id then incoming[who .. "|" .. id] = { n = tonumber(n), pieces = {}, got = 0, at = time() } end
@@ -927,30 +949,76 @@ local function onAddonMessage(prefix, text, channel, sender)
     if not t.pieces[i] then t.pieces[i] = piece; t.got = t.got + 1 end
     if t.got == t.n then
       incoming[who .. "|" .. id] = nil
-      if storeCode(table.concat(t.pieces), who) then
+      local code = table.concat(t.pieces)
+      if storeCode(code, who) and collecting() then
         collect.codes = collect.codes + 1
         collect.people[who] = true
-        if ns.OnDataChanged then ns.OnDataChanged() end
+        local prof, n = code:match("^TRC1;[^;]*;[^;]*;([^;]*);"), select(2, code:gsub("=", ""))
+        say(("received %s's %s (%d recipe%s)."):format(who, prof or "?", n, n == 1 and "" or "s"))
       end
+      if ns.OnDataChanged then ns.OnDataChanged() end
     end
   end
+end
+
+local COLLECT_SECONDS = 60 -- how long guildmates get to answer
+-- my codes saved earlier under my first name only: the full name replaces them
+local function dropShortSelf()
+  local short, full = clean(shortName(UnitName and UnitName("player") or "?")), myName()
+  if short == full then return end
+  for key in pairs(db.guildCodes or {}) do
+    if key:match("^(.-)|") == short then db.guildCodes[key] = nil end
+  end
+  if db.guild then db.guild[short] = nil end
 end
 
 -- ask every online guildmate with this version for their codes
 function ns.CollectGuildRecipes()
   if not (IsInGuild and IsInGuild()) then say("you're not in a guild."); return end
   if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then say("this game version can't send addon messages."); return end
+  dropShortSelf()
   for _, code in ipairs(myCodes()) do storeCode(code, myName()) end -- mine go in the list too
-  collect = { at = time(), codes = 0, people = {} }
+  collect = { at = time(), codes = 0, people = {}, answering = {} }
+  incoming = {}
   queue("Q")
   say("asked the guild for their recipes. Guildmates with Top Ramen Crafting 2.7.0 or later answer over the next minute.")
+  local started = collect.at
+  C_Timer.After(COLLECT_SECONDS, function()
+    if collect.at ~= started then return end
+    local people = 0
+    for _ in pairs(collect.people) do people = people + 1 end
+    -- transfers that started but never finished
+    local stalled = {}
+    for key, t in pairs(incoming) do
+      local who = key:match("^(.*)|")
+      stalled[#stalled + 1] = ("%s (%d of %d pieces)"):format(who, t.got, t.n)
+    end
+    if collect.codes > 0 then
+      say(("done: received %d profession%s from %d guildmate%s. Click Copy all codes to pass them on."):format(collect.codes,
+        collect.codes == 1 and "" or "s", people, people == 1 and "" or "s"))
+    else
+      say("done: nobody answered. Guildmates need Top Ramen Crafting 2.7.0 or later, need to be online, and need \"Share my recipes with the guild\" ticked.")
+    end
+    if #stalled > 0 then say("didn't finish arriving: " .. table.concat(stalled, ", ") .. ". Try Collect recipes again.") end
+    if ns.OnDataChanged then ns.OnDataChanged() end
+  end)
   if ns.OnDataChanged then ns.OnDataChanged() end
 end
 function ns.CollectStatus() return collect end
+-- while collecting: how far through the minute (0-1), seconds left, professions received, and pieces of codes still on the way
+function ns.CollectProgress()
+  if not collect.at then return nil end
+  local left = COLLECT_SECONDS - (time() - collect.at)
+  if left <= 0 then return nil end
+  local got, total = 0, 0
+  for _, t in pairs(incoming) do got = got + t.got; total = total + t.n end
+  return 1 - left / COLLECT_SECONDS, left, collect.codes, got, total
+end
 function ns.SharingGuild() return sharing() end
 
 -- every code heard (and mine), one per line, ready to paste
 function ns.AllGuildCodes()
+  dropShortSelf()
   for _, code in ipairs(myCodes()) do storeCode(code, myName()) end
   local keys, lines = {}, {}
   for k in pairs(db.guildCodes or {}) do keys[#keys + 1] = k end

@@ -1565,6 +1565,31 @@ local function build()
     end
     W.collect = button(frame, "Collect recipes", 140, 26, function() if ns.CollectGuildRecipes then ns.CollectGuildRecipes() end end)
     W.collect:SetPoint("LEFT", W.guildRefresh, "RIGHT", 8, 0)
+    W.collect:SetWidth(200)
+    -- while collecting: a green bar fills over the minute guildmates have to answer, with what has arrived
+    do
+      local b = W.collect
+      b.bar = b:CreateTexture(nil, "ARTWORK") -- under the label (OVERLAY), above the background
+      b.bar:SetPoint("TOPLEFT", 1, -1); b.bar:SetPoint("BOTTOMLEFT", 1, 1)
+      b.bar:SetColorTexture(0.29, 0.87, 0.5, 0.35)
+      b.bar:Hide()
+      b:SetScript("OnUpdate", function(self, elapsed)
+        self.tick = (self.tick or 0) + (elapsed or 0)
+        if self.tick < 0.2 then return end
+        self.tick = 0
+        local frac, left, codes, got, total = ns.CollectProgress and ns.CollectProgress()
+        if frac then
+          self.bar:SetWidth(math.max(1, ((self:GetWidth() or 200) - 2) * frac)); self.bar:Show()
+          local busy = (total or 0) > got and (" · " .. math.floor(got / total * 100) .. "% of a code") or ""
+          self:SetText(("%ds · %d received%s"):format(left, codes or 0, busy))
+          self.collecting = true
+        elseif self.collecting then
+          self.collecting = nil
+          self.bar:Hide()
+          self:SetText("Collect recipes")
+        end
+      end)
+    end
     tip(W.collect, "Collect recipes", "Asks every online guildmate running Top Ramen Crafting 2.7.0 or later for their profession recipes. Their addons answer by themselves over the next minute; their recipes then show here and in the search.")
     W.copyCodes = button(frame, "Copy all codes", 130, 26, function() if ns.ShowAllGuildCodes then ns.ShowAllGuildCodes() end end)
     W.copyCodes:SetPoint("LEFT", W.collect, "RIGHT", 8, 0)
