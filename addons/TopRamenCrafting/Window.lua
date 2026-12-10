@@ -50,6 +50,7 @@ local function settings()
   if s.maxAge == nil then s.maxAge = 3 end
   if s.ownedFree == nil then s.ownedFree = true end
   if s.makeReagents == nil then s.makeReagents = true end
+  if s.skipCooldowns == nil then s.skipCooldowns = true end -- transmutes and other once-a-day crafts
   if s.bestChance == nil or not s.bestChanceDefaulted then s.bestChance = true; s.bestChanceDefaulted = true end -- on by default
   return s
 end
@@ -880,6 +881,7 @@ local function render()
   W.owned:SetChecked(s.ownedFree)
   W.make:SetChecked(s.makeReagents)
   W.best:SetChecked(s.bestChance)
+  W.skipCd:SetChecked(s.skipCooldowns)
   for name, b in pairs(W.tabs) do if name == tab then b:LockHighlight() else b:UnlockHighlight() end end
 
   local p = sel and c.professions[sel]
@@ -1209,10 +1211,10 @@ local function render()
   end
   if tab == "flips" then W.flipReagents:SetChecked(settings().flipReagents and true or false); W.flipReagents:Show() else W.flipReagents:Hide() end
   if tab == "pick" then
-    W.pickSearch:Show(); W.pickSearchLabel:Show(); W.pickClear:Show()
+    W.pickSearch:Show(); W.pickSearchLabel:Show(); W.pickClear:Show(); W.pickShare:Show()
     W.summary:SetPoint("RIGHT", frame, "RIGHT", -250, 0)
   else
-    W.pickSearch:Hide(); W.pickSearchLabel:Hide(); W.pickClear:Hide()
+    W.pickSearch:Hide(); W.pickSearchLabel:Hide(); W.pickClear:Hide(); W.pickShare:Hide()
   end
   if tab == "money" then W.maxMake:Show(); W.resetMake:Show(); W.bestMake:Show()
   else W.maxMake:Hide(); W.resetMake:Hide(); W.bestMake:Hide() end
@@ -1436,6 +1438,15 @@ local function build()
     GameTooltip:Show()
   end)
   W.best:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  W.skipCd = checkbox(frame, "Skip cooldowns", function(self) settings().skipCooldowns = self:GetChecked() and true or false; ns.RefreshWindow() end)
+  W.skipCd:SetPoint("TOPLEFT", 636, -184)
+  W.skipCd:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Skip cooldowns")
+    GameTooltip:AddLine("Leave recipes with a cooldown (transmutes, Mooncloth and the like: once a day or so) out of the Skill-up plan, since you can't make several in a row.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  W.skipCd:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   -- tabs
   W.tabs = {}
@@ -1548,7 +1559,19 @@ local function build()
     ns.RefreshWindow()
   end)
   W.pickClear:SetPoint("BOTTOMLEFT", 14, 12)
-  W.pickSearch:Hide(); W.pickSearchLabel:Hide(); W.pickClear:Hide()
+  W.pickShare = button(frame, "Share these recipes", 170, 26, function()
+    local c = ns.charData()
+    if c and c.selected and ns.showShare then ns.showShare(c.selected) end
+  end)
+  W.pickShare:SetPoint("LEFT", W.pickClear, "RIGHT", 8, 0)
+  W.pickShare:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("Share these recipes")
+    GameTooltip:AddLine("Makes a code with this profession's recipes, your skill and your name. Copy it and send it; the Top Ramen recipe page turns codes into a list you can post.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  W.pickShare:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  W.pickSearch:Hide(); W.pickSearchLabel:Hide(); W.pickClear:Hide(); W.pickShare:Hide()
   W.guildSearch = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
   W.guildSearch:SetSize(170, 20)
   W.guildSearch:SetAutoFocus(false)

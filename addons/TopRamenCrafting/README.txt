@@ -26,6 +26,8 @@ SETTINGS
 - Best chance for skill-ups (on by default): always use the recipe most likely to give
   a point (orange first, then the best yellow). Off: the cheapest route, which may mean
   many green crafts.
+- Skip cooldowns (on by default): leave recipes with a cooldown (transmutes, Mooncloth)
+  out of the Skill-up plan, since you can only make one every so often.
 
 TABS
 - Skill-up plan: the crafts for your next points, worked out at the skill you'll have
@@ -40,6 +42,9 @@ TABS
 - Recipes: every recipe you know. Tick any of them and set how many (Make), whatever
   their skill-ups or profit, and the materials go on the Shopping list. Find recipe
   searches by name; Untick all clears this tab's ticks.
+  Share these recipes makes a code with the profession's recipes, your skill and your
+  name (also /trc share <profession>). Copy it with Ctrl+C and send it; the Guild
+  crafting directory page turns codes into a searchable list to post in Discord.
 - Vendor flips: everything on the auction house priced below what a vendor pays for it,
   from your last scan, with the profit if you buy those listings and vendor them. With
   the auction house open, Open shows the item in the auction window. Cheap listings sell

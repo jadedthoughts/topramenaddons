@@ -438,7 +438,12 @@ local function scanModern()
       local schem = T.GetRecipeSchematic and T.GetRecipeSchematic(recipeID, false)
       local r = { name = clean(info.name), diff = DIFF_NAMES[info.relativeDifficulty] or "", out = 0, min = 1, max = 1, reagents = {},
                   gray = (info.maxTrivialLevel or 0) > 0 and info.maxTrivialLevel or nil,
-                  cast = castSeconds(recipeID) }
+                  cast = castSeconds(recipeID), spell = recipeID }
+      -- a recipe with a cooldown (transmutes and the like)
+      if T.GetRecipeCooldown then
+        local ok, cdLeft, isDay, _, maxCharges = pcall(T.GetRecipeCooldown, recipeID)
+        if ok and ((cdLeft and cdLeft > 0) or isDay or (maxCharges and maxCharges > 0)) then r.cd = true end
+      end
       if schem then
         r.out = schem.outputItemID or 0
         r.min = schem.quantityMin or 1
@@ -705,7 +710,7 @@ end
 -- Window (copy out, or paste in)
 ---------------------------------------------------------------------------
 local frame
-local function showWindow(title, text, onAccept)
+local function showWindow(title, text, onAccept, acceptLabel)
   if not frame then
     frame = CreateFrame("Frame", "TopRamenCraftFrame", UIParent, "BackdropTemplate")
     frame:SetSize(640, 440)
@@ -751,7 +756,9 @@ local function showWindow(title, text, onAccept)
     tinsert(UISpecialFrames, "TopRamenCraftFrame")
   end
   frame.title:SetText(title)
+  frame.edit:SetMaxLetters(0)
   frame.edit:SetText(text or "")
+  frame.accept:SetText(acceptLabel or "Create Auctionator list")
   frame.close:ClearAllPoints()
   if onAccept then
     frame.accept:Show()
@@ -765,6 +772,36 @@ local function showWindow(title, text, onAccept)
   frame.edit:SetFocus()
   if text and text ~= "" then frame.edit:HighlightText() end
 end
+
+-- Share code: one profession's known recipes as text a player can copy and send. The converter page
+-- (and, later, other players' addons) read it. Format, on one line:
+--   TRC1;<character>;<class>;<profession>;<skill>;<max skill>;<when>;<itemID>[:<recipe spell ID>]=<recipe name>;...
+-- Names never contain ";" or "=".
+local function shareCode(prof)
+  local c = charData()
+  local p = c.professions and c.professions[prof]
+  if not p then return nil, "no " .. tostring(prof) .. " recorded yet: open that profession once." end
+  local rank, max = p.rank or p.scannedRank or 0, p.max or 0
+  for _, s in ipairs(readSkills()) do if s.name == prof then rank, max = s.rank, s.max end end
+  local function safe(t) return (tostring(t or ""):gsub("[;=\r\n]", " ")) end
+  local name = UnitName and UnitName("player") or "?"
+  local class = UnitClass and select(2, UnitClass("player")) or ""
+  local list = {}
+  for rname, r in pairs(p.recipes or {}) do
+    list[#list + 1] = (r.out or 0) .. (r.spell and (":" .. r.spell) or "") .. "=" .. safe(rname)
+  end
+  table.sort(list, function(a, b) return a:match("=(.*)") < b:match("=(.*)") end)
+  local head = { "TRC1", safe(name), safe(class), safe(prof), rank or 0, max or 0, time() }
+  return table.concat(head, ";") .. ";" .. table.concat(list, ";"), #list
+end
+
+local function showShare(prof)
+  local code, n = shareCode(prof)
+  if not code then say(n); return end
+  showWindow(("Your %s recipes (%d): press Ctrl+C to copy, then send it (Discord turns a long paste into a file, that's fine)"):format(prof, n), code)
+end
+ns.shareCode = shareCode
+ns.showShare = showShare
 
 local function runExport(attempt)
   pcall(scanTradeSkill) -- pick up an open profession window right now
@@ -1296,6 +1333,18 @@ local function craftCommand(msg)
       say("recorded: " .. name .. " (" .. c .. " recipes, read at skill " .. tostring(p.scannedRank) .. ")"); n = n + 1
     end
     if n == 0 then say("no professions recorded yet") end
+    return true
+  elseif cmd == "share" then
+    -- /trc share [profession]: the share code for a profession (the one picked in the planner if none is named)
+    local prof = (msg or ""):match("^%s*%S+%s+(.+)$")
+    local c = charData()
+    if prof then
+      for name in pairs(c.professions or {}) do if name:lower() == prof:lower() then prof = name end end
+    else
+      prof = c.selected
+    end
+    if not prof then say("type /trc share <profession>, e.g. /trc share Leatherworking"); return true end
+    showShare(prof)
     return true
   elseif cmd == "export" or cmd == "craft" then
     runExport(1)

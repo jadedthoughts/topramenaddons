@@ -186,6 +186,14 @@ end
 -- Skill-up plan: cheapest expected cost per point, one craft at a time.
 -- returns { crafts = { {recipe, n} ... }, expected = points }
 -- rank: your current skill. Each craft's chance is worked out at the skill you'll have by then.
+-- recipes you can only make every so often (transmutes, Mooncloth...): the scan marks those it can see,
+-- and the names catch the rest
+function P.hasCooldown(r)
+  if r.cd then return true end
+  local n = r.name or ""
+  return n:find("^Transmute") ~= nil or n == "Mooncloth"
+end
+
 function P:planSkillUps(points, rank)
   local s = self.s
   local owned = ownedTable(self)
@@ -199,7 +207,7 @@ function P:planSkillUps(points, rank)
     -- every recipe we can price, with its chance at the skill you'll have by now
     local cands, topChance = {}, 0
     for _, r in ipairs(self.recipes) do
-      local chance = P.chanceAt(r, skillNow)
+      local chance = (s.skipCooldowns and P.hasCooldown(r)) and 0 or P.chanceAt(r, skillNow)
       if chance > 0 then
         local cost, ok = 0, true
         for _, rg in ipairs(r.reagents) do
