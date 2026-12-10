@@ -48,7 +48,7 @@ for Bear, armor counted against 95% physical damage. Automatic turns these on at
 set "Caps for" to Raid bosses to score your gear the way Wowhead's raid lists do.
 
 The Settings tab (or /trg settings) has every option as a checkbox, slider or button:
-tooltip lines, Bear focus, caps, and the Export gear / Export dungeon loot buttons.
+tooltip lines, Tank focus (Bear, Protection Warrior and Paladin), caps, and the Export gear / Export dungeon loot buttons.
 
 TOOLTIP UPGRADE LINES (new in 1.4)
 Hover any item a Druid can use (bags, loot, vendors, the Auction House, chat links)
@@ -89,7 +89,7 @@ Options (type /trg help in game):
    /trg 3t             show or hide the Bear 3-target score
    /trg hybrid         show or hide the Feral Hybrid line
    /trg mix 70         Hybrid mix: 0 (all Bear) to 100 (all Cat)
-   /trg focus 40       Bear focus: -100 (all survival) to 100 (all threat)
+   /trg focus 40       Tank focus: -100 (all survival) to 100 (all threat)
    /trg hitcap 8       hit cap in percent
 Settings are saved between sessions.
 

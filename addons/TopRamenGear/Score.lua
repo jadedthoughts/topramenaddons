@@ -96,7 +96,7 @@ end
 function ns.ClassSpecs()
   return ns.SPECS[ns.PlayerClass() or ""] or ns.SPECS.DRUID
 end
--- does this class have a tank spec (Bear; later Protection Warrior / Paladin)? The Tank focus slider is for those.
+-- does this class have a tank spec (Bear, Protection Warrior, Protection Paladin)? The Tank focus slider is for those.
 function ns.HasTankSpec()
   for _, sp in ipairs(ns.ClassSpecs()) do if sp.tank then return true end end
   return false
@@ -572,8 +572,10 @@ end
 ---------------------------------------------------------------------------
 local CRIT_RATING_PER_PCT, DODGE_RATING_PER_PCT = 14, 12
 local FormArmorMultiplier
-local SURVIVAL = { sta = 1, armor = 1, def = 1, dodge = 1, parry = 1, hp = 1, fireres = 1, natureres = 1, frostres = 1, shadowres = 1, arcaneres = 1, holyres = 1 }
-local THREAT = { wdps = 1, str = 1, ap = 1, fap = 1, hit = 1, exp = 1, crit = 1, haste = 1, wskill = 1, arp = 1 }
+-- 1.28.9: block and block value (Warrior and Paladin shields) are survival; spell power is a Protection Paladin's
+-- threat (most of its threat is Holy damage)
+local SURVIVAL = { sta = 1, armor = 1, def = 1, dodge = 1, parry = 1, block = 1, blockval = 1, hp = 1, hp5 = 1, fireres = 1, natureres = 1, frostres = 1, shadowres = 1, arcaneres = 1, holyres = 1 }
+local THREAT = { wdps = 1, str = 1, ap = 1, fap = 1, hit = 1, exp = 1, crit = 1, haste = 1, wskill = 1, arp = 1, sp = 1, spholy = 1 }
 
 -- 1.21: raid weights for Feral at level 60 when the caps are for raid bosses (level 63). From WoWSims Forever
 -- pre-raid weights: Cat values crit above hit and haste lower; Feral skill is worth far more against

@@ -246,7 +246,7 @@ function ns.Command(msg)
     say("/trg bear, /trg cat, /trg balance, /trg resto - show or hide that line (now Bear " .. onOff(db.showBear) .. ", Cat " .. onOff(db.showCat) .. ", Balance " .. onOff(db.showBalance) .. ", Restoration " .. onOff(db.showResto) .. ")")
     say("/trg hybrid - show or hide the Feral Hybrid line (now " .. onOff(db.showHybrid) .. "); /trg mix <0 to 100> - how much of Hybrid is Cat (now " .. (db.hybridCat or 50) .. "%)")
     say("/trg 3t - show or hide the Bear 3-target score (now " .. onOff(db.showBear3) .. ")")
-    say("/trg focus <-100 to 100> - Bear focus, survival (-) to threat (+) (now " .. (db.bearFocus or 0) .. ")")
+    say("/trg focus <-100 to 100> - Tank focus, survival (-) to threat (+) (now " .. (db.bearFocus or 0) .. ")")
     say("/trg party - who in your group has Gear (for the party loot window)")
     say("/trg rolltest - try the party loot window with an item from your bags")
     say("/trg rolltest party [item link] - send a test roll your whole group sees")
@@ -313,9 +313,9 @@ function ns.Command(msg)
     db.showBear3 = not db.showBear3; say("Bear 3-target score " .. onOff(db.showBear3)); return true
   elseif cmd == "focus" then
     local n = tonumber(arg)
-    if not n then say("Bear focus is " .. (db.bearFocus or 0) .. ". Use /trg focus -100 (all survival) to 100 (all threat).") return true end
+    if not n then say("Tank focus is " .. (db.bearFocus or 0) .. ". Use /trg focus -100 (all survival) to 100 (all threat).") return true end
     db.bearFocus = math.max(-100, math.min(100, math.floor(n / 10 + 0.5) * 10))
-    say("Bear focus set to " .. db.bearFocus .. (db.bearFocus < 0 and " (survival)" or db.bearFocus > 0 and " (threat)" or " (balanced)"))
+    say("Tank focus set to " .. db.bearFocus .. (db.bearFocus < 0 and " (survival)" or db.bearFocus > 0 and " (threat)" or " (balanced)"))
     return true
   elseif cmd == "party" then
     if ns.PartyStatus then ns.PartyStatus() end

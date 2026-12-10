@@ -293,19 +293,43 @@ function ns.BuildSettings(p)
 
   -- Bear focus and caps
   local c2 = card(content, "Tank focus", 390)
-  local fnote = note(c2, "For tank specs (Bear): survival (Stamina, Armor, Defense, Dodge) or threat (damage, Strength, hit).", 16, -32, 300)
-  slider = focusSlider(c2, 24, -86)
+  -- 1.28.9: says what survival and threat mean for your class's tank spec
+  local FOCUS_NOTE = {
+    DRUID = "Bear: survival favors Stamina, armor, Defense and dodge; threat favors Strength, attack power, hit, expertise and weapon damage.",
+    WARRIOR = "Protection: survival favors Stamina, armor, Defense, dodge, parry and block; threat favors hit (to 8%), expertise, Strength and weapon damage.",
+    PALADIN = "Protection: survival favors Stamina, armor, Defense, dodge, parry and block; threat favors spell power, hit, expertise and Strength.",
+  }
+  local fnote = note(c2, FOCUS_NOTE[ns.PlayerClass() or ""] or "For tank specs: survival or threat.", 16, -32, 300)
+  slider = focusSlider(c2, 24, -100)
+  slider:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Tank focus", 1, 0.82, 0)
+    GameTooltip:AddLine("Tilts your tank spec's scores between staying alive and holding aggro. Balanced uses the weights as they are; each step to one side makes that side's stats count more and the other side's less (up to 60% at the end).", 1, 1, 1, true)
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine("Lean to survival: main-tanking a boss that hits hard, healers struggling, dying to spikes.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Lean to threat: off-tanking, dungeons and AoE pulls, or damage dealers pulling aggro off you.", 0.8, 0.8, 0.8, true)
+    local cls = ns.PlayerClass()
+    if cls == "WARRIOR" then
+      GameTooltip:AddLine("Warrior: hit counts until 8% and expertise until 6.5% (then half, against parries, to 14%) whatever the focus.", 0.6, 0.6, 0.6, true)
+    elseif cls == "PALADIN" then
+      GameTooltip:AddLine("Paladin: your threat comes mostly from Holy damage, so spell power is a threat stat here.", 0.6, 0.6, 0.6, true)
+    elseif cls == "DRUID" then
+      GameTooltip:AddLine("Druid: for tank swaps, where you go Cat between turns, also look at the Hybrid line.", 0.6, 0.6, 0.6, true)
+    end
+    GameTooltip:Show()
+  end)
+  slider:HookScript("OnLeave", function() GameTooltip:Hide() end)
   -- no tank spec for this class (yet): show the slider greyed out and disabled
   if not ns.HasTankSpec() then
     slider:EnableMouse(false)
     if slider.Disable then slider:Disable() end
     slider:SetAlpha(0.35)
-    fnote:SetText(GREY .. "Only for tank specs (Bear now; Protection Warrior and Paladin later). " ..
+    fnote:SetText(GREY .. "Only for tank specs (Bear, Protection Warrior, Protection Paladin). " ..
       "Your class has no tank spec, so this doesn't change your scores.|r")
     fnote:SetAlpha(0.8)
   end
   local capsHead = UI.Heading(c2, "Caps")
-  capsHead:SetPoint("TOPLEFT", 14, -122)
+  capsHead:SetPoint("TOPLEFT", 14, -136)
   -- 1.27.1: (i) what changes for raid bosses (hit, Feral skill, armor...) at level 60
   local info = CreateFrame("Button", nil, c2)
   info:SetSize(20, 20)
@@ -322,7 +346,7 @@ function ns.BuildSettings(p)
   info:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- who you're fighting decides the hit and expertise caps
   local ctl = c2:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  ctl:SetPoint("TOPLEFT", 16, -150); ctl:SetText("Caps for")
+  ctl:SetPoint("TOPLEFT", 16, -164); ctl:SetText("Caps for")
   local function targetText()
     local t = ns.db.capTarget or "auto"
     for _, o in ipairs(ns.CAP_TARGETS) do
@@ -354,7 +378,7 @@ function ns.BuildSettings(p)
   if UIDropDownMenu_Initialize and UIDropDownMenu_CreateInfo then
     local ok, dd = pcall(CreateFrame, "Frame", "TopRamenGearCapsDropDown", c2, "UIDropDownMenuTemplate")
     if ok and dd then
-      dd:SetPoint("TOPRIGHT", 0, -140)
+      dd:SetPoint("TOPRIGHT", 0, -154)
       UIDropDownMenu_SetWidth(dd, 170)
       UIDropDownMenu_Initialize(dd, function(_, level)
         for _, o in ipairs(ns.CAP_TARGETS) do
@@ -381,16 +405,16 @@ function ns.BuildSettings(p)
       pickTarget(ns.CAP_TARGETS[idx % #ns.CAP_TARGETS + 1].key)
       if GameTooltip:IsOwned(self) then capsTip(self) end
     end)
-    tbtn:SetPoint("TOPRIGHT", -18, -146)
+    tbtn:SetPoint("TOPRIGHT", -18, -160)
     tbtn:HookScript("OnEnter", function(self) capsTip(self) end)
     tbtn:HookScript("OnLeave", function() GameTooltip:Hide() end)
     setCapsText = function() if tbtn.label then tbtn.label:SetText(targetText()) elseif tbtn.SetText then tbtn:SetText(targetText()) end end
   end
-  capRows.capHit = capRow(c2, "capHit", "Hit cap %", -176, changed)
-  capRows.capExp = capRow(c2, "capExp", "Expertise cap %", -206, changed)
-  capRow(c2, "capDef", "Tank Defense cap", -236, changed)
-  capRows.capSpellHit = capRow(c2, "capSpellHit", "Spell hit cap %", -266, changed)
-  capRow(c2, "talHit", "Extra hit % (not talents)", -296, changed)
+  capRows.capHit = capRow(c2, "capHit", "Hit cap %", -190, changed)
+  capRows.capExp = capRow(c2, "capExp", "Expertise cap %", -220, changed)
+  capRow(c2, "capDef", "Tank Defense cap", -250, changed)
+  capRows.capSpellHit = capRow(c2, "capSpellHit", "Spell hit cap %", -280, changed)
+  capRow(c2, "talHit", "Extra hit % (not talents)", -310, changed)
   -- outside Custom the three boxes show the cap in use, greyed out (they run after the boxes' own refresh)
   controls[#controls + 1] = function()
     setCapsText()
