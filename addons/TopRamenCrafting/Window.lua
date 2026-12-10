@@ -1577,11 +1577,13 @@ local function build()
         self.tick = (self.tick or 0) + (elapsed or 0)
         if self.tick < 0.2 then return end
         self.tick = 0
-        local frac, left, codes, got, total = ns.CollectProgress and ns.CollectProgress()
+        local frac, left, codes, got, total
+        if ns.CollectProgress then frac, left, codes, got, total = ns.CollectProgress() end -- all five values, not just the first
         if frac then
+          got, total = got or 0, total or 0
           self.bar:SetWidth(math.max(1, ((self:GetWidth() or 200) - 2) * frac)); self.bar:Show()
-          local busy = (total or 0) > got and (" · " .. math.floor(got / total * 100) .. "% of a code") or ""
-          self:SetText(("%ds · %d received%s"):format(left, codes or 0, busy))
+          local busy = total > got and (" · " .. math.floor(got / total * 100) .. "% of a code") or ""
+          self:SetText(("%ds · %d received%s"):format(left or 0, codes or 0, busy))
           self.collecting = true
         elseif self.collecting then
           self.collecting = nil
