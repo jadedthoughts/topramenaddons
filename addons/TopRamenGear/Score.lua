@@ -383,6 +383,11 @@ function ns.ItemStats(link)
           fx[#fx + 1] = { "use", body }
         elseif kind == "chance on hit" then
           fx[#fx + 1] = { "hit", body }
+        -- 1.28.7: damage on every hit, no chance: "Melee attacks with this weapon deal 36 Frost damage" (Iceblade
+        -- Hacker). Read as an on-hit effect that always fires.
+        elseif kind == "equip" and body:find("attacks") and body:find("deals? %d+") and not body:find("chance")
+            and not body:find("^improves") and not body:find("^increases") then
+          fx[#fx + 1] = { "always", body }
         -- 1.27.6: also "Melee and Ranged attacks have a chance to deal 123 to 185 Fire damage" (Heart of Wyrmthalak)
         elseif kind == "equip" and (body:find("chance on") or body:find("on hit") or body:find("on melee hit")
             or ((body:find("have a chance to") or body:find("has a chance to")) and body:find("attack")))
@@ -536,11 +541,18 @@ function ns.EffectStats(it, mode, scen)
         elseif rate and rate.ppm then perHit = rate.ppm * wspd / 60
         elseif e.chance and e.chance > 0 then perHit = e.chance / 100
         else perHit = wspd / 60 end
+        -- damage on every hit ("always", 1.28.7) isn't a random proc either
+        if trig == "always" then perHit = 1 end
         -- a damage shield (like Thorns) fires on every melee hit you take, it isn't a random proc
         if trig == "struck" and not rate and not (e.chance and e.chance > 0) and not desc:lower():find("chance") then perHit = 1 end
         local n = trig == "struck" and hitsTakenPerMin(mode, scen) or hitsPerMin(mode, scen)
         -- in a form a weapon's proc rolls on white swings only
         if trig ~= "struck" and paw and isWeapon then n = PAW_WHITE[mode] end
+        -- "with this weapon" on every hit: that weapon's own swings (60 / speed) plus about 8 abilities a minute,
+        -- not every hit you land (a Fury Warrior's off hand doesn't trigger it) (1.28.7)
+        if trig == "always" and isWeapon and not paw and desc:lower():find("with this weapon") then
+          n = math.min(n, 60 / it.spd + 8)
+        end
         local perMin = perHit * n * (trig == "struck" and 1 or LANDED)
         -- an AoE proc's damage lands on every target: 3x on the 3-target line (1.27.4)
         if e.kind == "dmg" then add({ ap = perMin * e.val * ((e.aoe and scen == 3) and 3 or 1) / 60 * 14 }, 1)
