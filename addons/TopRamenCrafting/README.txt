@@ -102,6 +102,8 @@ COMMANDS (/trc and /topramencraft work the same)
 /trc inspect <name>  everything the game reports about one recipe (profession window open)
 /trc relink <name> <profession>   reopen a profession link someone sent (close spellings work)
 /trc directory      the link to the guild's Top Ramen Professions Directory page
+/trc guildcheck     what you would send when the Guild Master collects recipes: version,
+                     sharing on/off, professions, and whether your guild roster has loaded
 
 The addon never buys anything without your Buy Now and Confirm clicks, and never sells,
 crafts or moves items.

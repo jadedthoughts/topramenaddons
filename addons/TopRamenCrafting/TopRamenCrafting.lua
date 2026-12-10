@@ -934,8 +934,9 @@ end
 
 local lastAnswer = 0
 local function answer()
-  if not sharing() or time() - lastAnswer < 20 then return end
+  if time() - lastAnswer < 20 then return end
   lastAnswer = time()
+  if not sharing() then queue("A|-"); return end -- tell the collector, so a silent guildmate isn't a mystery
   local codes = myCodes()
   queue("A|" .. #codes)
   for _, code in ipairs(codes) do
@@ -957,8 +958,17 @@ local function onAddonMessage(prefix, text, channel, sender)
   if who == myName() then return end
   local kind = text:sub(1, 1)
   if kind == "Q" then
-    if mayCollect(who) then answer() end -- only the Guild Master may collect
+    -- only the Guild Master may collect; if my guild roster hasn't loaded yet, load it and check again
+    if mayCollect(who) then answer()
+    elseif rankOf(who) == nil and C_Timer then
+      if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
+      for _, wait in ipairs({ 2, 5, 10 }) do C_Timer.After(wait, function() if mayCollect(who) then answer() end end) end
+    end
   elseif kind == "A" then
+    if text == "A|-" then
+      if collecting() then say(who .. " has the addon but \"Share my recipes with the guild\" is turned off.") end
+      return
+    end
     local n = tonumber(text:match("^A|(%d+)$"))
     if collecting() and n then
       collect.answering[who] = n
@@ -1587,6 +1597,24 @@ local function craftCommand(msg)
       say("recorded: " .. name .. " (" .. c .. " recipes, read at skill " .. tostring(p.scannedRank) .. ")"); n = n + 1
     end
     if n == 0 then say("no professions recorded yet") end
+    return true
+  elseif cmd == "guildcheck" then
+    -- what this addon would send when the Guild Master collects recipes
+    local meta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    say("version " .. tostring(meta and meta(ADDON, "Version") or "?") .. ", name " .. myName())
+    say("sharing with the guild: " .. (sharing() and "on" or "OFF (tick \"Share my recipes with the guild\" on the Guild tab)"))
+    local codes = myCodes()
+    if #codes == 0 then say("no professions to share yet: open each profession window once (it reads them), then try again")
+    else for _, c in ipairs(codes) do local f = {}; for part in c:gmatch("[^;]+") do f[#f + 1] = part end; say(("will share %s %s/%s, %d recipes"):format(f[4], f[5], f[6], #f - 7)) end end
+    local total = GetNumGuildMembers and GetNumGuildMembers() or 0
+    local gm
+    for i = 1, total do local ok, name, _, r = pcall(GetGuildRosterInfo, i); if ok and r == 0 then gm = name end end
+    if total == 0 then
+      if C_GuildInfo and C_GuildInfo.GuildRoster then pcall(C_GuildInfo.GuildRoster) elseif GuildRoster then pcall(GuildRoster) end
+      say("guild roster: not loaded yet (asked the game for it; type /trc guildcheck again in a few seconds)")
+    else
+      say("guild roster: " .. total .. " members, Guild Master " .. (gm and clean(shortName(gm)) or "not found (they may be offline or hidden)"))
+    end
     return true
   elseif cmd == "directory" or cmd == "site" then
     ns.ShowDirectoryLink()
