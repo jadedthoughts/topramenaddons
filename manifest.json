@@ -4,11 +4,11 @@
     {
       "folder": "TopRamenCrafting",
       "title": "Top Ramen Crafting",
-      "version": "2.6.0",
+      "version": "2.7.0",
       "notes": "/topramencraft (or /trc) opens the crafting planner: what to craft to level up, what makes money, and what to buy, with prices from its own auction house scan (Auctionator optional).",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenCrafting-2.6.0.zip",
-      "size": 112864,
-      "sha256": "bdc54cb09eeb0edc6e126ea890c56391f3e5fcc83b9d3c2fd106ada502e9b05a"
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenCrafting-2.7.0.zip",
+      "size": 115652,
+      "sha256": "97506132ecd435851b2f92eb99b46540094042e2c6de782331c83c10620f941a"
     },
     {
       "folder": "TopRamenExplorer",

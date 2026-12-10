@@ -54,7 +54,11 @@ TABS
 - Guild: every profession in your guild and who has it, online people first (offline
   members included). When someone links a profession in chat, the addon saves the link
   and, once you open it, their skill and recipe list. The search box finds a
-  guildmate by name, or who can make a recipe. Click a profession heading to fold it. Open (online guildmates only; the game won't open an offline
+  guildmate by name, or who can make a recipe. Click a profession heading to fold it.
+  Collect recipes asks every online guildmate running 2.7.0 or later for their
+  professions; their addons answer by themselves, on any home realm. Copy all codes
+  puts every collected code (and yours) in one box. Untick "Share my recipes with the
+  guild" to stop yours being sent. Open (online guildmates only; the game won't open an offline
   person's profession) shows their profession window: it reopens a saved link, or builds
   one from their guild roster entry (Link column "can build") without them linking it.
   Built links only open for guildmates whose character ID has the same server number

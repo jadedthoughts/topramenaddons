@@ -622,7 +622,15 @@ local function renderGuild(n)
   for _, profs in pairs(known) do for _ in pairs(profs) do recordedCount = recordedCount + 1 end end
   if dir then for _, list in pairs(dir.profs) do people = people + #list end end
 
-  W.fresh:SetText((IsInGuild and IsInGuild()) and "" or (WARN .. "You're not in a guild. Links people send you still show below.|r"))
+  local st = ns.CollectStatus and ns.CollectStatus()
+  local collected = ""
+  if st and st.at then
+    local np = 0
+    for _ in pairs(st.people) do np = np + 1 end
+    collected = GOOD .. ("Collected %d profession%s from %d guildmate%s"):format(st.codes, st.codes == 1 and "" or "s", np, np == 1 and "" or "s") ..
+      "|r" .. DIM .. " since " .. date("%I:%M %p", st.at):gsub("^0", "") .. ". Copy all codes gives them to you to paste.|r"
+  end
+  W.fresh:SetText((IsInGuild and IsInGuild()) and collected or (WARN .. "You're not in a guild. Links people send you still show below.|r"))
   W.summary:SetText(("%d profession entries in the guild    %d recipe lists known    %d saved links\n%s"):format(people, recordedCount, linkedCount,
     DIM .. "Click a profession to fold it. Open shows an online guildmate's profession and saves their recipes.|r"))
 
@@ -1230,9 +1238,12 @@ local function render()
     if ns.guildProgress and ns.guildProgress() then when, mark, color = "reading...", WAITING, WARN end
     W.guildRefresh.text:SetText("Refresh guild list    " .. DIM .. "Last:|r " .. color .. when .. "|r  " .. mark)
     W.guildRefresh:Show(); W.guildSearch:Show(); W.guildSearchLabel:Show()
+    W.collect:Show(); W.copyCodes:Show(); W.shareGuild:Show()
+    W.shareGuild:SetChecked(settings().shareGuild ~= false)
     W.summary:SetPoint("RIGHT", frame, "RIGHT", -250, 0)
   else
-    W.guildRefresh:Hide(); W.guildSearch:Hide(); W.guildSearchLabel:Hide()
+    W.guildRefresh:Hide(); W.guildSearch:Hide(); W.guildSearchLabel:Hide(); W.collect:Hide(); W.copyCodes:Hide(); W.shareGuild:Hide()
+    W.collect:Hide(); W.copyCodes:Hide(); W.shareGuild:Hide()
     if tab ~= "pick" then W.summary:SetPoint("RIGHT", frame, "RIGHT", -20, 0) end
   end
   if ns.RefreshShopPanel then ns.RefreshShopPanel() end
@@ -1542,6 +1553,25 @@ local function build()
     end)
     b:SetPoint("BOTTOMLEFT", 14, 12)
     W.guildRefresh = b
+  end
+  -- collect share codes from guildmates' addons, and copy them all
+  do
+    local function tip(btn, title, text)
+      btn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP"); GameTooltip:AddLine(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true); GameTooltip:Show()
+      end)
+      btn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    W.collect = button(frame, "Collect recipes", 140, 26, function() if ns.CollectGuildRecipes then ns.CollectGuildRecipes() end end)
+    W.collect:SetPoint("LEFT", W.guildRefresh, "RIGHT", 8, 0)
+    tip(W.collect, "Collect recipes", "Asks every online guildmate running Top Ramen Crafting 2.7.0 or later for their profession recipes. Their addons answer by themselves over the next minute; their recipes then show here and in the search.")
+    W.copyCodes = button(frame, "Copy all codes", 130, 26, function() if ns.ShowAllGuildCodes then ns.ShowAllGuildCodes() end end)
+    W.copyCodes:SetPoint("LEFT", W.collect, "RIGHT", 8, 0)
+    tip(W.copyCodes, "Copy all codes", "Every profession code collected from the guild, plus your own, in one box to copy: paste them to whoever updates the Top Ramen Professions Directory.")
+    W.shareGuild = checkbox(frame, "Share my recipes with the guild", function(self) settings().shareGuild = self:GetChecked() and true or false end)
+    W.shareGuild:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -214, -294)
+    tip(W.shareGuild, "Share my recipes with the guild", "When a guildmate clicks Collect recipes, your addon sends them your professions, skill and recipes. Untick to keep yours to yourself.")
   end
   -- Recipes tab: search, and untick everything ticked there
   W.pickSearch = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")

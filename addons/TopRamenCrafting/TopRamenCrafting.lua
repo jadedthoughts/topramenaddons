@@ -820,6 +820,151 @@ local function runExport(attempt)
 end
 
 ---------------------------------------------------------------------------
+-- Guild sharing: addons ask each other for share codes over the guild's hidden addon channel
+-- (it reaches guildmates on every home realm). Collect asks; every guildmate running this version
+-- answers with a code per profession, unless they turned "Share my recipes with the guild" off.
+--   Q              ask for everyone's codes
+--   H|id|n         a code is coming in n pieces
+--   D|id|i|piece   piece i of that code
+-- db.guildCodes["Name|Profession"] = code (the newest one heard)
+---------------------------------------------------------------------------
+local PREFIX = "TRCraft"
+local PIECE = 230 -- addon messages are at most 255 bytes
+if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+
+local outbox, sending, nextCodeId = {}, false, 0
+local function sendNext()
+  local m = table.remove(outbox, 1)
+  if not m then sending = false; if ns.OnDataChanged then ns.OnDataChanged() end; return end
+  local ok, res = pcall(C_ChatInfo.SendAddonMessage, PREFIX, m.text, "GUILD")
+  -- newer clients answer with a result code (0 = sent); older ones with nothing or true
+  local failed = not ok or res == false or (type(res) == "number" and res ~= 0)
+  if failed then
+    m.tries = (m.tries or 0) + 1
+    if m.tries <= 8 then table.insert(outbox, 1, m) end
+    C_Timer.After(1.5, sendNext) -- throttled by the game: wait and try again
+  else
+    C_Timer.After(0.25, sendNext)
+  end
+end
+local function queue(text)
+  outbox[#outbox + 1] = { text = text }
+  if not sending and C_Timer and C_ChatInfo and C_ChatInfo.SendAddonMessage then sending = true; C_Timer.After(0.1, sendNext) end
+end
+
+local function myName() return clean(shortName(UnitName and UnitName("player") or "?")) end
+local function sharing() return not (db and db.settings and db.settings.shareGuild == false) end
+
+-- my own codes, one per profession, named as the guild roster names me
+local function myCodes()
+  local out = {}
+  for prof in pairs(charData().professions or {}) do
+    local code = shareCode(prof)
+    if code then out[#out + 1] = code end
+  end
+  return out
+end
+
+-- keep a code heard from a guildmate (or my own): the directory list, and the Guild tab's Who can make
+local function storeCode(code, who)
+  local f = {}
+  for part in code:gmatch("[^;]+") do f[#f + 1] = part end
+  if f[1] ~= "TRC1" or #f < 7 then return false end
+  who = clean(who or f[2])
+  f[2] = who -- named as the roster names them (the game gives only first names otherwise)
+  local prof, when = f[4], tonumber(f[7]) or 0
+  db.guildCodes = db.guildCodes or {}
+  local key = who .. "|" .. prof
+  local old = db.guildCodes[key]
+  local oldWhen = old and tonumber(old:match("^TRC1;[^;]*;[^;]*;[^;]*;[^;]*;[^;]*;(%d+)")) or 0
+  if old and oldWhen > when then return false end
+  db.guildCodes[key] = table.concat(f, ";")
+  local recipes, n = {}, 0
+  for i = 8, #f do
+    local ids, name = f[i]:match("^([^=]*)=(.+)$")
+    if name then
+      local item, spell = ids:match("^(%d*):?(%d*)$")
+      recipes[tonumber(spell) or tonumber(item) or name] = name
+      n = n + 1
+    end
+  end
+  db.guild = db.guild or {}
+  db.guild[who] = db.guild[who] or {}
+  db.guild[who][prof] = { recipes = recipes, count = n, rank = tonumber(f[5]), max = tonumber(f[6]), seen = when, shared = true }
+  return true
+end
+
+local lastAnswer = 0
+local function answer()
+  if not sharing() or time() - lastAnswer < 20 then return end
+  lastAnswer = time()
+  for _, code in ipairs(myCodes()) do
+    nextCodeId = nextCodeId + 1
+    local id = (time() % 100000) * 10 + nextCodeId % 10
+    local n = math.ceil(#code / PIECE)
+    queue("H|" .. id .. "|" .. n)
+    for i = 1, n do queue("D|" .. id .. "|" .. i .. "|" .. code:sub((i - 1) * PIECE + 1, i * PIECE)) end
+  end
+end
+
+local incoming = {}          -- sender|id -> { n, pieces, got }
+local collect = { at = nil, codes = 0, people = {} }
+local function onAddonMessage(prefix, text, channel, sender)
+  if prefix ~= PREFIX or channel ~= "GUILD" or not db then return end
+  local who = clean(shortName(sender))
+  if who == myName() then return end
+  local kind = text:sub(1, 1)
+  if kind == "Q" then
+    answer()
+  elseif kind == "H" then
+    local id, n = text:match("^H|(%d+)|(%d+)$")
+    if id then incoming[who .. "|" .. id] = { n = tonumber(n), pieces = {}, got = 0, at = time() } end
+  elseif kind == "D" then
+    local id, i, piece = text:match("^D|(%d+)|(%d+)|(.*)$")
+    local t = id and incoming[who .. "|" .. id]
+    if not t then return end
+    i = tonumber(i)
+    if not t.pieces[i] then t.pieces[i] = piece; t.got = t.got + 1 end
+    if t.got == t.n then
+      incoming[who .. "|" .. id] = nil
+      if storeCode(table.concat(t.pieces), who) then
+        collect.codes = collect.codes + 1
+        collect.people[who] = true
+        if ns.OnDataChanged then ns.OnDataChanged() end
+      end
+    end
+  end
+end
+
+-- ask every online guildmate with this version for their codes
+function ns.CollectGuildRecipes()
+  if not (IsInGuild and IsInGuild()) then say("you're not in a guild."); return end
+  if not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then say("this game version can't send addon messages."); return end
+  for _, code in ipairs(myCodes()) do storeCode(code, myName()) end -- mine go in the list too
+  collect = { at = time(), codes = 0, people = {} }
+  queue("Q")
+  say("asked the guild for their recipes. Guildmates with Top Ramen Crafting 2.7.0 or later answer over the next minute.")
+  if ns.OnDataChanged then ns.OnDataChanged() end
+end
+function ns.CollectStatus() return collect end
+function ns.SharingGuild() return sharing() end
+
+-- every code heard (and mine), one per line, ready to paste
+function ns.AllGuildCodes()
+  for _, code in ipairs(myCodes()) do storeCode(code, myName()) end
+  local keys, lines = {}, {}
+  for k in pairs(db.guildCodes or {}) do keys[#keys + 1] = k end
+  table.sort(keys)
+  for _, k in ipairs(keys) do lines[#lines + 1] = db.guildCodes[k] end
+  return table.concat(lines, "\n"), #lines
+end
+function ns.ShowAllGuildCodes()
+  local text, n = ns.AllGuildCodes()
+  if n == 0 then say("no codes yet: click Collect recipes first."); return end
+  showWindow(("%d profession codes from the guild: press Ctrl+C to copy, then paste them to whoever updates the directory"):format(n), text)
+end
+
+---------------------------------------------------------------------------
 -- Events and slash commands
 ---------------------------------------------------------------------------
 local function ensureDB()
@@ -843,7 +988,9 @@ pcall(events.RegisterEvent, events, "ADDON_LOADED")
 pcall(events.RegisterEvent, events, "PLAYER_LOGIN")
 for e in pairs(SCANS) do pcall(events.RegisterEvent, events, e) end -- a missing event is skipped, not fatal
 for _, e in ipairs(CHAT_EVENTS) do pcall(events.RegisterEvent, events, e) end
-events:SetScript("OnEvent", function(_, event, arg1, arg2)
+pcall(events.RegisterEvent, events, "CHAT_MSG_ADDON")
+events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, arg4)
+  if event == "CHAT_MSG_ADDON" then pcall(onAddonMessage, arg1, arg2, arg3, arg4); return end
   if event:find("^CHAT_MSG_") then pcall(saveChatLinks, arg1, arg2); return end
   if event == "ADDON_LOADED" then
     if arg1 == ADDON then ensureDB() end
