@@ -206,6 +206,15 @@ function ns.InitDB()
     end
     db.weightsVersion = 11
   end
+  -- 1.30.0: melee and Hunter weights from WoWSims Forever. A weight still at its old default moves (or is added);
+  -- one you set yourself stays.
+  if (db.weightsVersion or 1) < 12 then
+    for mode, t in pairs(ns.SIM_W_130 or {}) do
+      local w, o = db.weights[mode], ns.OLD_W_130[mode] or {}
+      if w then for k, v in pairs(t) do if w[k] == nil or w[k] == o[k] then w[k] = v end end end
+    end
+    db.weightsVersion = 12
+  end
   ns.db = db
   return db
 end

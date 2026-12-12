@@ -90,6 +90,36 @@ W.sub    = { wdps = 14, ohwdps = 5, str = 1, ap = 1, hit = 0.95, exp = 1.0, crit
              armor = 0.01, rwdps = 0.3, hp = 0.012 }
 W.enh    = { wdps = 15, str = 2, ap = 1, hit = 1.0, exp = 0.95, crit = 0.85, haste = 0.5, int = 0.3, sp = 0.3,
              spnature = 0.15, spfire = 0.1, mp5 = 0.2, sta = 0.15, armor = 0.01, spi = 0.05, hp = 0.015 }
+-- 1.30.0: melee and Hunter weights from WoWSims Forever's measured sets (12 Dec 2026), scaled to Gear's attack power
+-- (Hunters: ranged attack power) = 1. Hit, crit, haste and expertise were 2-3x too low and off-hand and ranged
+-- weapon DPS about 2x too high; with these, Gear agrees far better with the Wowhead BiS lists (Retribution,
+-- Enhancement and Hunter guide picks went from about 25th to about 5th in Gear). Hit is the value below the cap.
+-- Retribution averages the Unsealed Wrath and Holy Shock sets. Stamina and spell penetration are kept as they were.
+ns.SIM_W_130 = {
+  fury = { arp = 0.39, crit = 2.26, exp = 2.35, haste = 1.76, hit = 1.69, ohwdps = 2.7, str = 2.2, wdps = 12.6 },
+  arms = { arp = 0.46, crit = 2.32, exp = 1.57, haste = 1.29, hit = 5.03, str = 2.2, wdps = 16.7 },
+  assn = { arp = 0.4, crit = 2.02, exp = 2.77, haste = 1.93, hit = 2.8, ohwdps = 4.2, str = 1.1, wdps = 8.4 },
+  combat = { arp = 0.41, crit = 1.7, exp = 2.55, haste = 1.72, hit = 2.42, ohwdps = 2.9, str = 1.1, wdps = 10.6 },
+  sub = { arp = 0.33, crit = 1.63, exp = 2.42, haste = 1.43, hit = 2.12, ohwdps = 2.3, str = 1.1, wdps = 10.5 },
+  ret = { arp = 0.23, crit = 2.87, exp = 5.13, haste = 3.13, hit = 7.5, int = 1.62, mp5 = 0.01, sp = 2.21, spholy = 1.83, str = 2.4, wdps = 14.1 },
+  enh = { arp = 0.39, crit = 2.91, exp = 5.02, haste = 2.52, hit = 7.7, int = 2.21, sp = 1.38, spfire = 0.69, spi = 0.28, spnature = 0.69, str = 2.2, wdps = 14.4 },
+  bm = { arp = 0.35, crit = 2.56, haste = 2.09, hit = 3.88, int = 2.38, mp5 = 1.94, rwdps = 9.7, spi = 0.62 },
+  mm = { arp = 0.35, crit = 2.56, haste = 2.09, hit = 3.88, int = 2.38, mp5 = 1.94, rwdps = 9.7, spi = 0.62 },
+  sv = { arp = 0.44, crit = 3.32, exp = 5.41, haste = 2.44, hit = 6.82, int = 2.03, mp5 = 0.65, ohwdps = 3.2, rap = 0.41, rwdps = 0.7, str = 1.12, wdps = 13.2 },
+}
+ns.OLD_W_130 = {
+  fury = { crit = 0.9, exp = 0.95, haste = 0.5, hit = 1, ohwdps = 7, str = 2, wdps = 13 },
+  arms = { crit = 0.9, exp = 1, haste = 0.4, hit = 1, str = 2, wdps = 15 },
+  assn = { crit = 0.9, exp = 0.9, haste = 0.6, hit = 1, ohwdps = 5, str = 1, wdps = 10 },
+  combat = { crit = 0.8, exp = 0.9, haste = 0.7, hit = 1, ohwdps = 7, str = 1, wdps = 14 },
+  sub = { crit = 0.85, exp = 1, haste = 0.5, hit = 0.95, ohwdps = 5, str = 1, wdps = 14 },
+  ret = { crit = 0.85, exp = 0.95, haste = 0.4, hit = 1, int = 0.25, mp5 = 0.3, sp = 0.5, spholy = 0.5, str = 2, wdps = 15 },
+  enh = { crit = 0.85, exp = 0.95, haste = 0.5, hit = 1, int = 0.3, sp = 0.3, spfire = 0.1, spi = 0.05, spnature = 0.15, str = 2, wdps = 15 },
+  bm = { crit = 0.85, haste = 0.6, hit = 0.9, int = 0.1, mp5 = 0.4, rwdps = 18, spi = 0.1 },
+  mm = { crit = 0.85, haste = 0.55, hit = 0.95, int = 0.12, mp5 = 0.4, rwdps = 19, spi = 0.1 },
+  sv = { crit = 0.85, exp = 0.9, haste = 0.5, hit = 0.9, int = 0.05, mp5 = 0.2, ohwdps = 6, rap = 0.15, rwdps = 2, str = 1, wdps = 14 },
+}
+for m, t in pairs(ns.SIM_W_130) do for k, v in pairs(t) do W[m][k] = v end end
 -- tanks (the Tank focus slider applies)
 -- 1.29.0: Protection Warrior from WoWSims Forever's measured "Pre-BiS - Balanced" weights (12 Dec 2026), scaled so
 -- Stamina = 2: block value 4x what it was (it adds to Shield Slam), block chance, Defense, dodge, parry and weapon
