@@ -42,6 +42,10 @@ which piece to trade in, and "you have it" (listed first) when it's in your bags
 Set bonuses (1.31): an item of a set scores the bonus it would complete, counting the other pieces of that set
 you're wearing. So your worn set pieces carry their bonus, and an item that would break one loses against them.
 
+Relics (1.32): idols, librams and totems are scored. Their effects change one ability, so each one's worth is
+listed as the stats it equals for each spec: damage and threat relics simmed with WoWSims Forever, healer relics
+worked out from their tooltips. Tank relics count as threat and Stamina, so the Tank focus slider applies.
+
 Feral Hybrid (new in 1.27): for Druids who swap between Cat and Bear (leveling, off-tanking).
 Pick Hybrid at the top of any tab, or read its line on tooltips. Its score mixes the Cat and
 Bear scores, each counted by how much the item improves that form's gear, so an item that's

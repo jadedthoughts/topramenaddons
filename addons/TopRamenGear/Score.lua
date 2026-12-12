@@ -443,6 +443,8 @@ function ns.ItemStats(link)
     spd = math.floor((tonumber(dlo) + tonumber(dhi)) / 2 / (st.wdps or st.rwdps) * 100 + 0.5) / 100
   end
   local id = tonumber(link:match("item:(%d+)"))
+  -- 1.32.0: a relic in Relics.lua is valued from there only (its tooltip line changes one ability, it isn't stats)
+  if slot == "relic" and ns.RELICS and ns.RELICS[id] then st, fx = {}, {} end
   local it = { id = id, link = link, name = name, spd = spd, bop = bop, reqProf = reqProf, reqSkill = reqSkill, unique = unique, classes = classes, set = setBonus and setName or nil, setBonus = setBonus, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
                loc = equipLoc, cls = classID, sub = subclassID }
   -- weapons and anything with an effect line get read again shortly, in case part of the text was still loading;
@@ -993,6 +995,10 @@ function ns.Score(items, mode, base, scen)
       if ex then for k, v in pairs(ex) do sum[k] = (sum[k] or 0) + v end end
       local sg = ns.SetBonusGain(it, mode, scen or 1)
       if sg then for k, v in pairs(sg) do sum[k] = (sum[k] or 0) + v end end
+      -- 1.32.0: a relic's worth for this spec (Relics.lua)
+      local rv = it.id and ns.RELICS and ns.RELICS[it.id]
+      rv = rv and rv[mode]
+      if rv then for k, v in pairs(rv) do sum[k] = (sum[k] or 0) + v end end
     end
   end
   if ns.IsCaster(mode) then
