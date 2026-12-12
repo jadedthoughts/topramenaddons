@@ -1,30 +1,29 @@
--- Top Ramen Procs: the window (/trp) and the export box
+-- Top Ramen Procs: the window (/trp)
+-- It holds a secure button that runs /combatlog (an addon can't switch the combat log itself in Forever, but a
+-- secure button can run the command for you when you click it). A window with a secure button can't be opened,
+-- closed or moved during combat, so those wait for the fight to end.
 local _, ns = ...
 local UI = ns.UI
 local C = UI.C
 local HX = UI.HEX
 
-local W, H = 820, 460
-local ROW_H = 22
-local TOP = UI.HEAD_H + 70 -- where the list starts
+local W, H = 720, 560
 
-local frame, exportFrame
-local rows = {}
-local W_ = {}
-
--- columns: key, heading, width, right-aligned
-local COLS = {
-  { "name", "Item", 0 },
-  { "worn", "Worn", 64, true },
-  { "hits", "Hits", 70, true },
-  { "procs", "Procs", 56, true },
-  { "min", "Per min", 64, true },
-  { "hit", "Per hit", 64, true },
-  { "ppm", "PPM", 50, true },
-  { "gear", "Gear assumes", 96, true },
-  { "vs", "Real vs. assumed", 110, true },
+-- the steps for a good proc session, shown at the top of the window
+local STEPS = {
+  { "Click |cffe0b04aCombat log|r so it says on (chat says \"Combat being logged\").", "click Combat log" },
+  { "Click |cffe0b04aStart recording|r.", "click Start" },
+  { "Fight with the gear you want to measure. Swapping a piece between fights helps tell similar procs apart.", "fight" },
+  { "Click |cffe0b04aStop|r when you're done.", "click Stop when done" },
+  { "Click |cffe0b04aCombat log|r again so it says off.", "click Combat log (off)" },
+  { "Type |cffe0b04a/reload|r (that saves the notes).", "type /reload" },
+  { "Analyze the log: the combat log file and these notes give the proc rates (soon one click in the Top Ramen launcher).", "analyze the log" },
 }
-local function fixedWidth() local w = 0; for i = 2, #COLS do w = w + COLS[i][3] end return w end
+local DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
+local ROW_H = 20
+local frame
+local Wd = {}
+local rows = {}
 
 local function tip(widget, title, text)
   widget:SetScript("OnEnter", function(self)
@@ -36,136 +35,107 @@ local function tip(widget, title, text)
   widget:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local function placeCells(parent, cells, width)
-  local x = width - 10
-  for i = #COLS, 2, -1 do
-    local c = cells[i]
-    c:ClearAllPoints()
-    c:SetPoint("RIGHT", parent, "LEFT", x, 0)
-    c:SetWidth(COLS[i][3] - 6)
-    x = x - COLS[i][3]
-  end
-  cells[1]:ClearAllPoints()
-  cells[1]:SetPoint("LEFT", parent, "LEFT", 10, 0)
-  cells[1]:SetWidth(math.max(120, width - 20 - fixedWidth()))
-end
-
-local function makeRow(i)
-  local r = CreateFrame("Button", nil, W_.child)
+local function row(i)
+  local r = rows[i]
+  if r then return r end
+  r = CreateFrame("Frame", nil, Wd.child)
   r:SetHeight(ROW_H)
   r.bg = r:CreateTexture(nil, "BACKGROUND")
   r.bg:SetAllPoints()
   r.bg:SetColorTexture(C.row[1], C.row[2], C.row[3], i % 2 == 0 and 0.6 or 0)
-  r.cells = {}
-  for c = 1, #COLS do
-    local t = UI.Text(r, "GameFontHighlightSmall", C.text)
-    t:SetJustifyH(COLS[c][4] and "RIGHT" or "LEFT")
-    t:SetWordWrap(false)
-    r.cells[c] = t
-  end
-  r:SetScript("OnEnter", function(self)
-    if not self.tipFn then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    self.tipFn(GameTooltip)
-    GameTooltip:Show()
-  end)
-  r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  r.left = UI.Text(r, "GameFontHighlightSmall", C.text)
+  r.left:SetPoint("LEFT", 10, 0)
+  r.left:SetWordWrap(false)
+  r.right = UI.Text(r, "GameFontHighlightSmall", C.muted)
+  r.right:SetPoint("RIGHT", -10, 0)
+  r.right:SetJustifyH("RIGHT")
+  r.left:SetPoint("RIGHT", r.right, "LEFT", -10, 0)
   rows[i] = r
   return r
 end
 
-local function setRow(r, values, color)
-  for c = 1, #COLS do
-    r.cells[c]:SetText(values[c] or "")
-    local col = (c == 1 and color) or C.text
-    r.cells[c]:SetTextColor(col[1], col[2], col[3])
-  end
-end
+local MINI_W, MINI_H = 470, 40
+local function mini() return TopRamenProcsDB and TopRamenProcsDB.mini end
 
 function ns.Refresh()
   if not frame or not frame:IsShown() then return end
-  local width = W_.scroll:GetWidth()
-  W_.child:SetWidth(width)
-  placeCells(W_.head, W_.headCells, width)
+  local s = ns.Current()
+  local rec = s ~= nil
+  local log = ns.LogOn()
+  Wd.toggle:SetText(rec and "Stop" or (mini() and "Start" or "Start recording"))
+  local step = ns.NextStep()
+  if mini() then
+    if rec then
+      local n, secs = ns.Totals(s)
+      Wd.miniText:SetText(HX.green .. "Recording|r " .. n .. (n == 1 and " fight" or " fights") .. HX.dim .. " " .. ns.fmtTime(secs) .. "|r")
+    else
+      Wd.miniText:SetText(HX.muted .. "Next:|r " .. STEPS[step][2])
+    end
+    Wd.logBtn.label:SetText(log == nil and "Combat log" or log and "Combat log: on" or "Combat log: off")
+    if log then Wd.logBtn:LockHighlight() else Wd.logBtn:UnlockHighlight() end
+    return
+  end
+  if rec then
+    local n, secs = ns.Totals(s)
+    Wd.status:SetText(HX.green .. "Recording.|r " .. n .. (n == 1 and " fight, " or " fights, ") .. ns.fmtTime(secs) .. " in combat since " .. date("%H:%M", s.start) .. ".")
+  else
+    Wd.status:SetText(HX.muted .. "Not recording.|r Press Start, then fight with the gear you want to measure.")
+  end
+  for i, fs in ipairs(Wd.steps) do
+    local text = i .. ". " .. STEPS[i][1]
+    if i < step then
+      fs:SetText(DONE .. HX.muted .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r")
+    elseif i == step then
+      fs:SetText(HX.gold .. "> |r" .. HX.text .. text .. "|r")
+    else
+      fs:SetText("   " .. HX.dim .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r")
+    end
+  end
+  if Wd.logBtn then
+    Wd.logBtn.label:SetText(log == nil and "Combat log" or log and "Combat log: on" or "Combat log: off")
+    if log then Wd.logBtn:LockHighlight() else Wd.logBtn:UnlockHighlight() end
+  end
 
-  local on = ns.IsOn()
-  W_.toggle:SetText(on and "Logging: on" or "Logging: off")
-  if on then W_.toggle:UnlockHighlight() else W_.toggle:LockHighlight() end
-  local since = ns.Since()
-  W_.status:SetText((on and (HX.green .. "Counting in the background whenever you fight.|r") or (HX.red .. "Paused.|r"))
-    .. HX.muted .. (since and ("  Since " .. date("%d %b", since) .. ".") or "") .. "|r")
-
-  local list = ns.ProcRows()
+  -- what's worn now that can proc
   local n = 0
-  for _, row in ipairs(list) do
+  local function add(left, right, color)
     n = n + 1
-    local r = rows[n] or makeRow(n)
-    local rec = row.r
-    local vals = { rec.n or ("item " .. row.id), ns.fmtTime(rec.s), tostring(row.hits), tostring(row.procs) }
-    local a, aw = ns.Assumed(rec)
-    if row.procs > 0 then
-      vals[5] = string.format("%.2f", row.perMin)
-      vals[6] = row.perHit and ns.pct(row.perHit) or "-"
-      vals[7] = row.ppm and string.format("%.1f", row.ppm) or "-"
-    else
-      vals[5], vals[6], vals[7] = "-", "-", "-"
-    end
-    vals[8] = ns.pct(a)
-    if row.perHit and row.procs > 0 then
-      local ratio = row.perHit / a
-      local col = ratio > 1.25 and HX.green or ratio < 0.8 and HX.red or HX.text
-      vals[9] = col .. string.format("x%.1f", ratio) .. "|r" .. (row.procs < 10 and (HX.dim .. " early|r") or "")
-    else
-      vals[9] = HX.dim .. "no procs yet|r"
-    end
-    setRow(r, vals, C.gold)
-    r.tipFn = function(tt)
-      tt:AddLine(rec.n or ("item " .. row.id))
-      if rec.fx then tt:AddLine(rec.fx, 1, 1, 1, true) end
-      local _, hitWord = ns.ProcHitsFor(rec)
-      tt:AddLine(string.format("%d %s in %s worn in combat", row.hits, hitWord, ns.fmtTime(rec.s)), 0.8, 0.8, 0.8)
-      local bs = ns.BaseSpeed(rec)
-      if bs then tt:AddLine(string.format("Weapon speed %.2f (the chance per hit is based on this, not on how fast you swing)", bs), 0.8, 0.8, 0.8, true) end
-      if #row.spells > 0 then
-        local names = {}
-        for _, sp in ipairs(row.spells) do names[#names + 1] = sp.n .. " (" .. sp.c .. ")" end
-        tt:AddLine("From: " .. table.concat(names, ", "), 0.8, 0.8, 0.8, true)
-      end
-      tt:AddLine("Gear assumes " .. ns.pct(a) .. " per hit (" .. aw .. ").", 0.8, 0.8, 0.8, true)
-      local pl = ns.PartyLine(row.id)
-      if pl then tt:AddLine(pl, 0.3, 0.87, 0.5, true) end
-      if row.procs < 10 then tt:AddLine("Fewer than 10 procs: an early number, keep going.", 0.6, 0.6, 0.6, true) end
-    end
-    r:Show()
-  end
-
-  local loose = ns.Loose(false)
-  if #loose > 0 then
-    n = n + 1
-    local r = rows[n] or makeRow(n)
-    setRow(r, { "Not matched to an item yet (swap one piece of gear for a fight and it sorts itself out)" }, C.muted)
-    r.tipFn = nil
-    r:Show()
-    for i, x in ipairs(loose) do
-      if i > 12 then break end
-      n = n + 1
-      local rr = rows[n] or makeRow(n)
-      setRow(rr, { "   " .. x.s.n .. "  " .. HX.dim .. x.from .. "|r", "", "", tostring(x.s.c) }, C.muted)
-      rr.tipFn = nil
-      rr:Show()
-    end
-  end
-
-  for i = 1, n do
-    local r = rows[i]
+    local r = row(n)
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    r:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    placeCells(r, r.cells, width)
+    r:SetPoint("TOPLEFT", 0, -(n - 1) * ROW_H)
+    r:SetPoint("TOPRIGHT", 0, -(n - 1) * ROW_H)
+    r.left:SetText(left or ""); r.right:SetText(right or "")
+    local c = color or C.text
+    r.left:SetTextColor(c[1], c[2], c[3])
+    r:Show()
+  end
+  add("Your gear with an effect that can proc", nil, C.gold)
+  local items = ns.WornNow()
+  local any = false
+  for _, slot in ipairs({ 16, 17, 18, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }) do
+    local it = items[slot]
+    if it and it.fx then
+      any = true
+      add("   " .. (it.n or ("item " .. it.id)) .. HX.dim .. "  " .. it.fx .. "|r", it.spd and string.format("speed %.2f", it.spd) or nil)
+    end
+  end
+  if not any then add(HX.dim .. "   None right now. Put on an item with \"Chance on hit\" (or a when-struck effect) to measure it.|r") end
+  add(" ")
+  add("Recordings", nil, C.gold)
+  local list = ns.Sessions()
+  if #list == 0 then add(HX.dim .. "   None yet.|r") end
+  for i = #list, math.max(1, #list - 14), -1 do
+    local x = list[i]
+    local f, secs = ns.Totals(x)
+    local fx = 0
+    for _, g in ipairs(x.gear) do for _, it in pairs(g.items) do if it.fx then fx = fx + 1 end end end
+    local when = date("%d %b %H:%M", x.start) .. (x.stop and (" to " .. date("%H:%M", x.stop)) or (HX.green .. " (recording)|r"))
+    add("   " .. when .. HX.dim .. "  " .. (x.player or "?") .. ", " .. #x.gear .. (#x.gear == 1 and " gear set" or " gear sets") .. "|r",
+      f .. (f == 1 and " fight, " or " fights, ") .. ns.fmtTime(secs))
   end
   for i = n + 1, #rows do rows[i]:Hide() end
-  W_.child:SetHeight(math.max(1, n * ROW_H))
-  W_.empty:SetShown(n == 0)
+  Wd.child:SetHeight(math.max(1, n * ROW_H))
+  Wd.child:SetWidth(Wd.scroll:GetWidth())
 end
 
 local function build()
@@ -174,129 +144,227 @@ local function build()
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("HIGH")
   frame:SetMovable(true); frame:SetResizable(true); frame:EnableMouse(true)
-  if frame.SetResizeBounds then frame:SetResizeBounds(720, 340, 1600, 1100)
-  elseif frame.SetMinResize then frame:SetMinResize(720, 340) end
+  if frame.SetResizeBounds then frame:SetResizeBounds(560, 340, 1400, 1000)
+  elseif frame.SetMinResize then frame:SetMinResize(560, 340) end
   frame:RegisterForDrag("LeftButton")
-  frame:SetScript("OnDragStart", frame.StartMoving)
+  frame:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetClampedToScreen(true)
-  tinsert(UISpecialFrames, "TopRamenProcsWindow")
+  -- (not in UISpecialFrames: Escape would try to close it during combat, which the secure button doesn't allow)
 
   local head = UI.Header(frame, "Procs")
-  -- header buttons, right to left from the close button
-  W_.reset = UI.Button(head, 70, 24, "Reset")
-  W_.reset:SetPoint("RIGHT", head.close, "LEFT", -10, 0)
-  W_.reset:SetScript("OnClick", function(self)
-    -- two clicks, so a stray one doesn't wipe the log
+  head.close:SetScript("OnClick", function() ns.HideWindow() end)
+  Wd.clear = UI.Button(head, 70, 24, "Clear")
+  Wd.clear:SetPoint("RIGHT", head.close, "LEFT", -10, 0)
+  Wd.clear:SetScript("OnClick", function(self)
     if self.armed then
-      self.armed = false; self:SetText("Reset")
-      ns.Reset(); ns.say("proc log cleared"); ns.Refresh()
+      self.armed = false; self:SetText("Clear")
+      ns.Clear(); ns.say("recordings cleared."); ns.Refresh()
     else
       self.armed = true; self:SetText("Sure?")
-      C_Timer.After(3, function() if self.armed then self.armed = false; self:SetText("Reset") end end)
+      C_Timer.After(3, function() if self.armed then self.armed = false; self:SetText("Clear") end end)
     end
   end)
-  tip(W_.reset, "Reset", "Clear everything counted so far. Click twice.")
-  W_.export = UI.Button(head, 76, 24, "Export", function() ns.ShowExport(ns.ExportText()) end)
-  W_.export:SetPoint("RIGHT", W_.reset, "LEFT", -6, 0)
-  tip(W_.export, "Export", "Copy the whole log, to paste to Claude so Gear's scores can use real proc rates.")
-  W_.share = UI.Button(head, 76, 24, "Share", function() ns.ShareProcs() end)
-  W_.share:SetPoint("RIGHT", W_.export, "LEFT", -6, 0)
-  tip(W_.share, "Share", "Send your counts to your group. Members with Top Ramen Procs add them to their log (shown on each item's tooltip).")
-  W_.toggle = UI.Button(head, 110, 24, "Logging: on", function() ns.SetOn(not ns.IsOn()); ns.Refresh() end)
-  W_.toggle:SetPoint("RIGHT", W_.share, "LEFT", -6, 0)
-  tip(W_.toggle, "Logging", "Pause or resume counting.")
+  tip(Wd.clear, "Clear", "Forget all recordings (the combat log file itself isn't touched). Click twice.")
+  Wd.toggle = UI.Button(frame, 130, 24, "Start recording", function()
+    if ns.Recording() then ns.Stop() else ns.Start() end
+    ns.Refresh()
+  end)
+  Wd.toggle:SetFrameLevel(head:GetFrameLevel() + 5)
+  tip(Wd.toggle, "Recording", "Start notes your gear and fights; Stop ends the recording. Turn the combat log on with the Combat log button too: the procs are counted from that file.")
 
-  W_.status = UI.Text(frame, "GameFontHighlightSmall", C.muted)
-  W_.status:SetPoint("TOPLEFT", 14, -(UI.HEAD_H + 12))
-  local intro = UI.Text(frame, "GameFontHighlightSmall", C.muted)
-  intro:SetPoint("TOPLEFT", W_.status, "BOTTOMLEFT", 0, -6)
-  intro:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
-  intro:SetText("How often each item with a \"Chance on hit\" or \"when struck\" effect really procs, next to what Top Ramen Gear assumes. Hover a row for details.")
-
-  -- column headings
-  W_.head = CreateFrame("Frame", nil, frame)
-  W_.head:SetHeight(18)
-  W_.head:SetPoint("TOPLEFT", 12, -(TOP - 20))
-  W_.head:SetPoint("TOPRIGHT", -32, -(TOP - 20))
-  W_.headCells = {}
-  for c = 1, #COLS do
-    local t = UI.Text(W_.head, "GameFontNormalSmall", C.gold)
-    t:SetJustifyH(COLS[c][4] and "RIGHT" or "LEFT")
-    t:SetText(COLS[c][2])
-    W_.headCells[c] = t
+  -- the Combat log button: a secure button that runs /combatlog, in the Top Ramen look
+  local lb = CreateFrame("Button", "TopRamenProcsLogButton", frame, "SecureActionButtonTemplate,BackdropTemplate")
+  lb:SetSize(130, 24)
+  lb:SetFrameLevel(head:GetFrameLevel() + 5)
+  -- one click = one /combatlog: listen to the press OR the release, whichever the game's "cast on key down"
+  -- setting uses (registering both made Forever run it twice, switching the log on and straight off again)
+  local function registerClicks()
+    local down = C_CVar and C_CVar.GetCVarBool and C_CVar.GetCVarBool("ActionButtonUseKeyDown")
+    if down == nil and GetCVarBool then down = GetCVarBool("ActionButtonUseKeyDown") end
+    lb:RegisterForClicks(down and "AnyDown" or "AnyUp")
   end
+  registerClicks()
+  lb:RegisterEvent("CVAR_UPDATE")
+  lb:SetScript("OnEvent", function() if not InCombatLockdown() then registerClicks() end end)
+  lb:SetAttribute("type", "macro")
+  lb:SetAttribute("macrotext", "/combatlog")
+  UI.Skin(lb, C.button, C.trim, 1)
+  lb.label = UI.Text(lb, "GameFontHighlight", C.text)
+  lb.label:SetPoint("CENTER")
+  local function paint(self)
+    local on = self.selected
+    self:SetBackdropBorderColor((on or self.hover) and C.gold[1] or C.trim[1], (on or self.hover) and C.gold[2] or C.trim[2], (on or self.hover) and C.gold[3] or C.trim[3], 1)
+    local c = on and C.green or C.text
+    self.label:SetTextColor(c[1], c[2], c[3])
+  end
+  lb.LockHighlight = function(self) self.selected = true; paint(self) end
+  lb.UnlockHighlight = function(self) self.selected = false; paint(self) end
+  lb:HookScript("OnEnter", function(self)
+    self.hover = true; paint(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Combat log")
+    GameTooltip:AddLine("Turns the game's combat log file on or off (the same as typing /combatlog). Turn it on when you press Start and off after Stop: the procs are counted from it.", 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  lb:HookScript("OnLeave", function(self) self.hover = false; paint(self); GameTooltip:Hide() end)
+  lb:SetScript("PostClick", function() ns.ClickedLog() end)
+  Wd.logBtn = lb
 
+  -- minimize to the bar
+  Wd.minBtn = UI.Button(head, 26, 24, "-", function() ns.SetMini(true) end)
+  Wd.minBtn:SetPoint("RIGHT", Wd.clear, "LEFT", -6, 0)
+  tip(Wd.minBtn, "Minimize", "Shrink to a small bar with just Combat log and Start/Stop.")
+  Wd.head = head
+
+  -- everything below the header lives in one frame, hidden in the bar
+  local body = CreateFrame("Frame", nil, frame)
+  body:SetAllPoints()
+  Wd.body = body
+  local frameParent = frame
+  frame = body -- (the widgets below are made on the body)
+
+  Wd.status = UI.Text(frame, "GameFontHighlight", C.text)
+  Wd.status:SetPoint("TOPLEFT", 14, -(UI.HEAD_H + 12))
+  local howTitle = UI.Text(frame, "GameFontNormal", C.gold)
+  howTitle:SetPoint("TOPLEFT", Wd.status, "BOTTOMLEFT", 0, -10)
+  howTitle:SetText("How to record a proc session")
+  Wd.steps = {}
+  local prev = howTitle
+  for i = 1, #STEPS do
+    local fs = UI.Text(frame, "GameFontHighlight", C.text)
+    fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or -4)
+    fs:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    Wd.steps[i] = fs
+    prev = fs
+  end
+  local why = UI.Text(frame, "GameFontHighlightSmall", C.muted)
+  why:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -8)
+  why:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
+  why:SetJustifyH("LEFT")
+  why:SetText("WoW Forever doesn't let addons read the combat log, so the procs are counted outside the game from the combat log file and these notes. After a game restart the combat log is off again.")
+
+  local top = UI.HEAD_H + 12 + 18 + 10 + 16 + 6 + #STEPS * 18 + 8 + 28
   local well = UI.Panel(frame, C.well)
-  well:SetPoint("TOPLEFT", 10, -TOP)
+  well:SetPoint("TOPLEFT", 10, -top)
   well:SetPoint("BOTTOMRIGHT", -10, 34)
-  W_.scroll = CreateFrame("ScrollFrame", "TopRamenProcsScroll", frame, "UIPanelScrollFrameTemplate")
-  W_.scroll:SetPoint("TOPLEFT", 12, -(TOP + 2))
-  W_.scroll:SetPoint("BOTTOMRIGHT", -32, 36)
-  W_.child = CreateFrame("Frame", nil, W_.scroll)
-  W_.child:SetSize(1, 1)
-  W_.scroll:SetScrollChild(W_.child)
-  W_.empty = UI.Text(frame, "GameFontHighlight", C.muted)
-  W_.empty:SetPoint("TOP", W_.scroll, "TOP", 0, -40)
-  W_.empty:SetJustifyH("CENTER")
-  W_.empty:SetText("Nothing yet. Wear an item with a \"Chance on hit\" effect and fight:\nit counts in the background.")
+  Wd.scroll = CreateFrame("ScrollFrame", "TopRamenProcsScroll", frame, "UIPanelScrollFrameTemplate")
+  Wd.scroll:SetPoint("TOPLEFT", 12, -(top + 4))
+  Wd.scroll:SetPoint("BOTTOMRIGHT", -32, 36)
+  Wd.child = CreateFrame("Frame", nil, Wd.scroll)
+  Wd.child:SetSize(1, 1)
+  Wd.scroll:SetScrollChild(Wd.child)
 
   local foot = UI.Text(frame, "GameFontHighlightSmall", C.muted)
   foot:SetPoint("BOTTOMLEFT", 14, 12)
-  foot:SetText("/trp help lists the commands · PPM = chance per hit x 60 / the weapon's printed speed (the game's own rule)")
+  foot:SetText("/trp start, /trp stop, /trp status, /trp help")
 
-  UI.Grip(frame, function() ns.Refresh() end)
+  frame = frameParent
+  Wd.grip = UI.Grip(frame, function() if not InCombatLockdown() then ns.Refresh() end end)
   frame:SetScript("OnSizeChanged", function() ns.Refresh() end)
+
+  -- the bar: bowl icon, status, Combat log, Start/Stop, expand, close
+  local bar = CreateFrame("Frame", nil, frame)
+  bar:SetAllPoints()
+  Wd.bar = bar
+  local icon = bar:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(UI.MEDIA .. "trIcon")
+  icon:SetSize(26, 26)
+  icon:SetPoint("LEFT", 8, 0)
+  local name = UI.Text(bar, "GameFontNormal", C.gold)
+  name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+  name:SetText("Procs")
+  Wd.miniText = UI.Text(bar, "GameFontHighlightSmall", C.muted)
+  Wd.miniText:SetPoint("LEFT", name, "RIGHT", 8, 0)
+  local close = CreateFrame("Button", nil, bar, "UIPanelCloseButton")
+  close:SetPoint("RIGHT", -4, 0)
+  close:SetScript("OnClick", function() ns.HideWindow() end)
+  Wd.expand = UI.Button(bar, 26, 24, "+", function() ns.SetMini(false) end)
+  Wd.expand:SetPoint("RIGHT", close, "LEFT", -2, 0)
+  tip(Wd.expand, "Expand", "Back to the full window.")
+  Wd.miniText:SetPoint("RIGHT", Wd.expand, "LEFT", -236, 0)
+  Wd.miniText:SetWordWrap(false)
   frame:SetScript("OnShow", function() ns.Refresh() end)
-  -- keep it current while it's open, a couple of times a second at most
   local acc = 0
   frame:SetScript("OnUpdate", function(_, dt)
     acc = acc + dt
-    if acc > 2 then acc = 0; ns.Refresh() end
+    if acc > 1 then acc = 0; ns.Refresh() end
   end)
+  ns.Layout()
   frame:Hide()
 end
 
-function ns.ToggleWindow()
-  if not frame then build() end
-  if frame:IsShown() then frame:Hide() else frame:Show() end
-end
-ns.Open = function() if not frame then build() end frame:Show() end
-
----------------------------------------------------------------------------
--- the export box
----------------------------------------------------------------------------
-function ns.ShowExport(text)
-  if not exportFrame then
-    local f = UI.Window("TopRamenProcsExport")
-    exportFrame = f
-    f:SetSize(680, 420)
-    f:SetPoint("CENTER")
-    f:SetFrameStrata("DIALOG")
-    f:EnableMouse(true); f:SetMovable(true); f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    local head = UI.Header(f, "Procs export: press Ctrl+C, then paste it to Claude")
-    local well = UI.Panel(f, C.well)
-    well:SetPoint("TOPLEFT", 10, -(UI.HEAD_H + 10))
-    well:SetPoint("BOTTOMRIGHT", -10, 46)
-    local scroll = CreateFrame("ScrollFrame", "TopRamenProcsExportScroll", f, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 16, -(UI.HEAD_H + 16))
-    scroll:SetPoint("BOTTOMRIGHT", -34, 50)
-    local edit = CreateFrame("EditBox", nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetFontObject(ChatFontNormal)
-    edit:SetWidth(610)
-    edit:SetAutoFocus(true)
-    edit:SetScript("OnEscapePressed", function() f:Hide() end)
-    scroll:SetScrollChild(edit)
-    f.edit = edit
-    local close = UI.Button(f, 110, 26, CLOSE or "Close", function() f:Hide() end)
-    close:SetPoint("BOTTOM", 0, 12)
-    tinsert(UISpecialFrames, "TopRamenProcsExport")
+-- lay the window out full or as the bar (out of combat only: it moves the secure button and resizes the window)
+function ns.Layout()
+  if not frame or InCombatLockdown() then return end
+  local d = TopRamenProcsDB or {}
+  local lb, tg = Wd.logBtn, Wd.toggle
+  -- keep the top-left corner where it is
+  local left, top = frame:GetLeft(), frame:GetTop()
+  if d.mini then
+    if not Wd.wasMini then d.fullW, d.fullH = frame:GetWidth(), frame:GetHeight() end
+    Wd.head:Hide(); Wd.body:Hide(); Wd.grip:Hide(); Wd.bar:Show()
+    if frame.SetResizeBounds then frame:SetResizeBounds(MINI_W, MINI_H, MINI_W, MINI_H) end
+    frame:SetSize(MINI_W, MINI_H)
+    lb:SetSize(116, 24); tg:SetSize(70, 24)
+    tg:ClearAllPoints(); tg:SetPoint("RIGHT", Wd.expand, "LEFT", -6, 0)
+    lb:ClearAllPoints(); lb:SetPoint("RIGHT", tg, "LEFT", -6, 0)
+  else
+    Wd.bar:Hide(); Wd.head:Show(); Wd.body:Show(); Wd.grip:Show()
+    if frame.SetResizeBounds then frame:SetResizeBounds(560, 340, 1400, 1000) end
+    frame:SetSize(d.fullW or W, d.fullH or H)
+    lb:SetSize(130, 24); tg:SetSize(130, 24)
+    tg:ClearAllPoints(); tg:SetPoint("RIGHT", Wd.minBtn, "LEFT", -6, 0)
+    lb:ClearAllPoints(); lb:SetPoint("RIGHT", tg, "LEFT", -6, 0)
   end
-  exportFrame.edit:SetText(text or "")
-  exportFrame:Show()
-  exportFrame.edit:SetFocus()
-  exportFrame.edit:HighlightText()
+  Wd.wasMini = d.mini
+  if left and top then
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+  end
+  ns.Refresh()
 end
+
+-- open / close, held back until after combat (the secure button makes the window's showing and hiding protected)
+local pending
+local function apply(show)
+  if InCombatLockdown() then
+    pending = show
+    ns.say("the window " .. (show and "opens" or "closes") .. " when this fight ends.")
+    return
+  end
+  if not frame then build() end
+  if show then frame:Show() else frame:Hide() end
+end
+function ns.ToggleWindow() apply(not (frame and frame:IsShown())) end
+function ns.HideWindow() apply(false) end
+local pendingMini
+function ns.SetMini(on)
+  if not TopRamenProcsDB then return end
+  if InCombatLockdown() then
+    pendingMini = on
+    ns.say("the window " .. (on and "shrinks to the bar" or "expands") .. " when this fight ends.")
+    return
+  end
+  TopRamenProcsDB.mini = on and true or nil
+  ns.Layout()
+end
+
+-- build it at login, out of combat (a secure button can't be made during a fight)
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:SetScript("OnEvent", function(_, event)
+  if InCombatLockdown() then return end
+  if not frame then build() end
+  if event == "PLAYER_REGEN_ENABLED" and pendingMini ~= nil then
+    local on = pendingMini; pendingMini = nil
+    ns.SetMini(on)
+  end
+  if event == "PLAYER_REGEN_ENABLED" and pending ~= nil then
+    local show = pending; pending = nil
+    if show then frame:Show() else frame:Hide() end
+  end
+end)

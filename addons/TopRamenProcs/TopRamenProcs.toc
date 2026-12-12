@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Top Ramen Procs
-## Notes: /trp opens the proc logger: how often the gear you wear really procs, counted from the combat log, next to what Top Ramen Gear assumes. Share counts with your group and export them to improve Gear's scores.
+## Notes: /trp opens the proc recorder: it switches on the game's combat log file and notes which gear you wore and when, so how often each item really procs can be worked out outside the game (Forever doesn't let addons read the combat log). Helps Top Ramen Gear score proc items.
 ## Author: Top Ramen
-## Version: 0.2.0
+## Version: 0.6.0
 ## SavedVariables: TopRamenProcsDB, TopRamenLauncherDB
 ## OptionalDeps: TopRamenGear
 ## IconTexture: Interface\AddOns\TopRamenProcs\Media\trIcon

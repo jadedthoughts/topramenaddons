@@ -13,6 +13,7 @@ Built by **Crayon Ponyfish**.
 | Top Ramen ThunderCats | `/trtc` | Plays a ThunderCats clip when you cast Shifting Power: shuffle the clips you tick or always play one, with previews, a volume slider and a "Sometimes stay quiet" setting so it isn't overdone. Clips are not included; put your own in `Interface\AddOns\TopRamenThunderCats_Sounds` |
 | Top Ramen Commerce *(test)* | `/traca` | Azeroth Commerce Authority planner: the cheapest Waylaid crates to fill for Merchant's Favor (making materials yourself when cheaper), the cheapest crates for Forged Delivery Receipts, and the cheapest Craftsman's Writs by zone, with Auctionator shopping lists and a running total to Honored |
 | Top Ramen Map *(test)* | `/trmap` | Big live minimap and whole-dungeon overview. Needs the Forever Dungeon Journal addon for its map images |
+| Top Ramen Procs *(test)* | `/trp` | Records proc sessions: switches the game's combat log on and off for you and notes your gear and fights, so how often each item really procs can be worked out from the combat log (`tools/procs_report.py`) |
 
 **Opening them:** every Top Ramen addon shares one bowl button on the minimap. Click it for a menu of the addons you have, right-click to reopen the last one, and drag it to move it. Each row has a **Macro** button that makes a macro for your action bar. You can also type `/tr` for the menu, `/tr button` to hide or show the minimap button, or set a hotkey under Esc → Key Bindings → AddOns.
 
