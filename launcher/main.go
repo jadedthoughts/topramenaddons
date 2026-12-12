@@ -490,6 +490,28 @@ func (a *App) routes() http.Handler {
 		json.NewDecoder(r.Body).Decode(&body)
 		writeJSON(w, a.install(body.Folders))
 	})
+	mux.HandleFunc("/api/procs", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		a.mu.Lock()
+		addons := a.cfg.AddOnsPath
+		a.mu.Unlock()
+		if !isAddOnsDir(addons) {
+			writeJSON(w, ProcReport{Error: "Pick your WoW Forever AddOns folder first."})
+			return
+		}
+		rep := AnalyzeProcs(addons)
+		if rep.OK {
+			if p, err := writeProcResults(addons, rep); err != nil {
+				rep.Error = "The results were worked out, but couldn't be saved for the game: " + err.Error()
+			} else {
+				rep.ResultsFile = p
+			}
+		}
+		writeJSON(w, rep)
+	})
 	mux.HandleFunc("/api/selfUpdate", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {
 			http.Error(w, "POST only", 405)

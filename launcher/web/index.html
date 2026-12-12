@@ -78,6 +78,17 @@
   .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--trim); border-top-color:var(--gold);
     border-radius:50%; animation:s 0.8s linear infinite; vertical-align:-1px; margin-right:6px; }
   @keyframes s { to { transform:rotate(360deg); } }
+  .procs { background:var(--panel); border:1px solid var(--trim); border-radius:8px; padding:11px 14px; margin-bottom:12px; }
+  .procs .head { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .procs .head .t { flex:1; font-weight:600; color:var(--gold); font-size:15px; }
+  .procs .sum { color:var(--muted); font-size:12.5px; margin-bottom:8px; }
+  .procs .it { border-top:1px solid var(--line); padding:7px 0; }
+  .procs .it .nm { font-weight:600; }
+  .procs .it .r { color:var(--text); font-size:13px; }
+  .procs .it .r.early { color:var(--muted); }
+  .procs .it .d { color:var(--dim); font-size:12px; }
+  .procs .it .d span + span::before { content:" · "; }
+  .procs .loose { border-top:1px solid var(--line); padding-top:7px; color:var(--dim); font-size:12px; }
   .pathedit { display:none; gap:8px; margin:-4px 0 12px; }
   .pathedit input { flex:1; font:12.5px Consolas, monospace; background:var(--well); color:var(--text);
     border:1px solid var(--line); border-radius:6px; padding:6px 9px; }
@@ -112,7 +123,7 @@
 </footer>
 <script>
 const $ = id => document.getElementById(id);
-let state = null, busy = false, flash = null;
+let state = null, busy = false, flash = null, procs = null;
 
 async function api(path, body) {
   const opt = body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) };
@@ -140,7 +151,10 @@ function render() {
   if (s.launcherUpdate) n += s.canSelfUpdate
     ? `<div class="notice info lup"><span>A new launcher (version ${esc(s.launcherUpdate)}) is available.</span><button class="primary small" id="btnSelf">Update launcher</button></div>`
     : `<div class="notice info">A new launcher (version ${esc(s.launcherUpdate)}) is available. <a id="getLauncher">Download it</a>, then close this one and run the new file.</div>`;
+  if (procs) n += procsHTML(procs);
   $('notices').innerHTML = n;
+  if ($('procsClose')) $('procsClose').onclick = () => { procs = null; render(); };
+  if ($('procsAgain')) { $('procsAgain').disabled = busy; $('procsAgain').onclick = analyzeProcs; }
   if ($('getLauncher')) $('getLauncher').onclick = () => api('openURL', { URL: s.launcherUrl });
   if ($('btnSelf')) { $('btnSelf').disabled = busy; $('btnSelf').onclick = selfUpdate; }
 
@@ -153,6 +167,7 @@ function render() {
       if (a.status === 'update') btn = `<button class="primary small" data-f="${esc(a.folder)}">Update</button>`;
       else if (a.status === 'missing') btn = `<button class="small" data-f="${esc(a.folder)}">Install</button>`;
       else if (a.status === 'current') btn = `<button class="link" data-f="${esc(a.folder)}" title="Download this version again, to repair a broken copy">Reinstall</button>`;
+      if (a.folder === 'TopRamenProcs' && a.installed) btn = `<button class="small" data-procs title="Work out the proc rates from your recordings and the game's combat log">Analyze procs</button>` + btn;
       const ver = a.installed
         ? `Installed <b>${esc(a.installed)}</b> &nbsp;·&nbsp; Latest <b>${esc(a.latest)}</b>`
         : `Latest <b>${esc(a.latest)}</b>`;
@@ -163,6 +178,7 @@ function render() {
         <div class="v">${ver}</div></div>`;
     }).join('');
     L.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => install([b.dataset.f]));
+    L.querySelectorAll('button[data-procs]').forEach(b => { b.disabled = busy || !s.pathOk; b.onclick = analyzeProcs; });
   }
   $('chkTest').checked = !!s.showTest;
   $('chkTest').disabled = busy;
@@ -196,6 +212,45 @@ async function install(folders) {
     }
   } catch (e) { flash = { kind:'err', html: 'Something went wrong: ' + esc(e.message) }; }
   busy = false; render();
+}
+
+function mins(secs) {
+  secs = Math.round(secs || 0);
+  return secs >= 3600 ? `${Math.floor(secs / 3600)}h ${String(Math.floor(secs % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
+}
+function procsHTML(r) {
+  let h = `<div class="procs"><div class="head"><span class="t">Proc rates</span>
+    <button class="small" id="procsAgain">Analyze again</button><button class="link" id="procsClose">Close</button></div>`;
+  if (r.error) return h + `<div class="notice err" style="margin:0">${esc(r.error)}</div></div>`;
+  h += `<div class="sum">${r.sessions} recording${r.sessions === 1 ? '' : 's'}, ${r.fights} fight${r.fights === 1 ? '' : 's'}, ${mins(r.combatSecs)} in combat`
+    + (r.logs && r.logs.length ? `, from ${r.logs.length} combat log file${r.logs.length === 1 ? '' : 's'}` : '') + '.'
+    + (r.resultsFile ? ' Saved for the game: type <b>/reload</b> in WoW and open <b>/trp</b> to see them there.' : '') + '</div>';
+  if (r.missing) h += `<div class="notice info" style="margin:0 0 6px">${esc(r.missing)}</div>`;
+  for (const it of r.items || []) {
+    const d = [];
+    d.push(`${it.procs} procs in ${mins(it.secs)} worn, ${it.hits} ${esc(it.hitWord)}`);
+    for (const f of it.forms || []) if (f.form !== 'none' && (f.white || f.procs))
+      d.push(`${f.form === 'cat' ? 'Cat' : 'Bear'} Form: ${f.procs} procs on ${f.white} white swings`);
+    if (it.sim) d.push(`WoWSims: ${esc(it.sim)}`);
+    h += `<div class="it"><div class="nm">${esc(it.name)}${it.early ? ' <span class="pill missing" title="Fewer than 10 procs: record more fights for a firmer number">early</span>' : ''}</div>
+      <div class="r${it.early ? ' early' : ''}">${esc(it.summary)}</div>
+      <div class="d">${d.map(x => `<span>${x}</span>`).join('')}</div>
+      ${it.effect ? `<div class="d">${esc(it.effect)}</div>` : ''}</div>`;
+  }
+  const loose = (r.unmatched || []).filter(u => !u.notGear);
+  if (loose.length) h += `<div class="loose">Procs not yet tied to one item (swap one of the possible items between fights to tell them apart): `
+    + loose.map(u => `${esc(u.name)} (${u.procs}${u.couldBe && u.couldBe.length ? ', ' + esc(u.couldBe.join(' or ')) : ''})`).join('; ') + '</div>';
+  return h + '</div>';
+}
+
+async function analyzeProcs() {
+  if (busy) return;
+  busy = true; flash = null; render();
+  $('msg').innerHTML = '<span class="spin"></span>Reading your combat logs… (big logs take a little while)';
+  try { procs = await api('procs', {}); }
+  catch (e) { procs = { error: 'Something went wrong: ' + e.message }; }
+  busy = false; render();
+  document.querySelector('main').scrollTo(0, 0);
 }
 
 async function selfUpdate() {
