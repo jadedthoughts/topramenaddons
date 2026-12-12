@@ -87,7 +87,7 @@
     "url": "https://github.com/jadedthoughts/topramenaddons/raw/main/releases/TopRamenLauncher.zip",
     "exe": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenLauncher.exe",
     "exeApi": "https://api.github.com/repos/jadedthoughts/topramenaddons/contents/releases/TopRamenLauncher.exe?ref=main",
-    "sha256": "bf21eed86ea445a11f9c95b6d45aea2248f7be4382f605348163c39b058c70d0"
+    "sha256": "95ab93b99f0d6ec2e0800d19c42af2073624fc5d2b611ff5eba56c8f89f8a55b"
   },
   "launcherMac": {
     "version": "1.14.0",
