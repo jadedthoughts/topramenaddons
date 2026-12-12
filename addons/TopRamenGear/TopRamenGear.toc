@@ -28,6 +28,7 @@ Settings.lua
 Dungeons.lua
 AH.lua
 Crafted.lua
+Upgrades.lua
 Hunt.lua
 Window.lua
 Party.lua

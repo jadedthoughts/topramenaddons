@@ -35,6 +35,12 @@ to choose, then press Scan at the top right (a few seconds, with a progress bar)
 saved and stays as it is until you scan again, so it costs nothing in the meantime; each spec
 keeps its own. Change the levels or sources (or your gear, or make a newer AH scan) and the
 button turns gold ("Scan again") and a banner says what changed and what the list was made with. Works anywhere: it reads the saved AH scan.
+Tier 0.5 (1.31): with Dungeons ticked, the list also has the Tier 0.5 pieces (Feralheart, Heroism, Virtuous...) as
+"trade-in": bought from Deliana in Ironforge or Mokvar in Orgrimmar for your Tier 0 piece of that slot. It says
+which piece to trade in, and "you have it" (listed first) when it's in your bags, bank or worn.
+
+Set bonuses (1.31): an item of a set scores the bonus it would complete, counting the other pieces of that set
+you're wearing. So your worn set pieces carry their bonus, and an item that would break one loses against them.
 
 Feral Hybrid (new in 1.27): for Druids who swap between Cat and Bear (leveling, off-tanking).
 Pick Hybrid at the top of any tab, or read its line on tooltips. Its score mixes the Cat and

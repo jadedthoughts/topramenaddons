@@ -18,6 +18,7 @@ local SLOTNAME = { head = "Head", neck = "Neck", shoulder = "Shoulder", back = "
 local TAGCOL = {
   DUNGEON = { { 0.23, 0.11, 0.11 }, { 0.99, 0.65, 0.65 } }, QUEST = { { 0.11, 0.16, 0.23 }, { 0.58, 0.77, 0.99 } },
   AH = { { 0.22, 0.19, 0.07 }, { 1, 0.85, 0.35 } },
+  UPGRADE = { { 0.09, 0.2, 0.12 }, { 0.55, 0.95, 0.6 } },
 }
 
 local UI, C, HX
@@ -65,7 +66,7 @@ end
 --   second half: scoring them (a little each frame, so the game stays smooth)
 ---------------------------------------------------------------------------
 local BUDGET = 3      -- ms of each frame while scoring
-local LIST_VERSION = 12 -- lists made by an older Gear are marked out of date (2: unique rings/trinkets fixed)
+local LIST_VERSION = 13 -- lists made by an older Gear are marked out of date (2: unique rings/trinkets fixed; 13: Tier 0.5 trade-ins)
 local LOAD_MAX = 60   -- seconds to wait for items at most
 local STALL = 6       -- keep waiting while items still arrive; give up after this long with none (1.26.12: was 12)
 local scan = nil      -- { mode, phase = "load"/"score", done, total, co, ... } while scanning
@@ -157,6 +158,11 @@ local function candidates(lo, hi)
       end
     end
   end
+  -- 1.31.0: Tier 0.5 pieces, bought with the Tier 0 piece of the same slot (part of the Dungeons source: the
+  -- Tier 0 piece drops in dungeons)
+  if useSrc("dungeons") and ns.UPGRADES then
+    for id, u in pairs(ns.UPGRADES) do addC(id, { kind = "UPGRADE", from = u[1], fromName = u[2] }) end
+  end
   return out
 end
 
@@ -218,7 +224,15 @@ local function scoreAll(mode, lo, hi, cands)
       else
         local g1 = ns.JobGain(it, mode, 1)
         if g1 and g1 > 0.05 then
-          add(it, g1, { kind = c.src.kind, text = c.src.dungeon .. HX.dim .. " · " .. (c.src.who or "") .. "|r", order = 3 })
+          if c.src.kind == "UPGRADE" then
+            -- where to trade it in, and whether you already have the Tier 0 piece (bags, bank or worn)
+            local have = GetItemCount and (GetItemCount(c.src.from, true) or 0) > 0
+            local who = (UnitFactionGroup and UnitFactionGroup("player") == "Horde") and "Mokvar, Orgrimmar" or "Deliana, Ironforge"
+            add(it, g1, { kind = "UPGRADE", text = "Trade in " .. c.src.fromName .. HX.dim .. " · " .. who ..
+              (have and " · you have it" or "") .. "|r", order = have and 1 or 3 })
+          else
+            add(it, g1, { kind = c.src.kind, text = c.src.dungeon .. HX.dim .. " · " .. (c.src.who or "") .. "|r", order = 3 })
+          end
         end
       end
     end
@@ -576,7 +590,7 @@ local function tagFor(r, s)
   r.tag.text:SetTextColor(tc[2][1], tc[2][2], tc[2][3])
   r.tag:SetWidth((r.tag.text:GetStringWidth() or 30) + 12)
 end
-local SHORT = { DUNGEON = "dungeon", QUEST = "quest", AH = "auction house", CRAFTED = "crafted" }
+local SHORT = { DUNGEON = "dungeon", QUEST = "quest", AH = "auction house", CRAFTED = "crafted", UPGRADE = "trade-in" }
 
 function ns.RenderHunt()
   if not page or not page:IsShown() then return end
