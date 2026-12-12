@@ -90,9 +90,12 @@ W.sub    = { wdps = 14, ohwdps = 5, str = 1, ap = 1, hit = 0.95, exp = 1.0, crit
              armor = 0.01, rwdps = 0.3, hp = 0.012 }
 W.enh    = { wdps = 15, str = 2, ap = 1, hit = 1.0, exp = 0.95, crit = 0.85, haste = 0.5, int = 0.3, sp = 0.3,
              spnature = 0.15, spfire = 0.1, mp5 = 0.2, sta = 0.15, armor = 0.01, spi = 0.05, hp = 0.015 }
--- tanks (the Tank focus slider applies): like Bear, 1 attack power = 0.7
-W.wprot  = { sta = 2.0, armor = 0.1, def = 1.6, dodge = 0.85, parry = 0.8, block = 0.5, blockval = 0.35, hp = 0.2,
-             hit = 2.0, exp = 3.0, str = 1.4, ap = 0.7, crit = 0.6, haste = 0.6, wdps = 5, rwdps = 0.2,
+-- tanks (the Tank focus slider applies)
+-- 1.29.0: Protection Warrior from WoWSims Forever's measured "Pre-BiS - Balanced" weights (12 Dec 2026), scaled so
+-- Stamina = 2: block value 4x what it was (it adds to Shield Slam), block chance, Defense, dodge, parry and weapon
+-- DPS lower. Hit stays 2.0: the sim measured it past the 8% cap only.
+W.wprot  = { sta = 2.0, armor = 0.12, def = 0.71, dodge = 0.19, parry = 0.23, block = 0, blockval = 1.39, hp = 0.2,
+             hp5 = 0.12, hit = 2.0, exp = 3.58, str = 1.1, ap = 0.47, crit = 0.75, haste = 0.45, arp = 0.19, wdps = 2.4, rwdps = 0.2,
              fireres = 0.2, natureres = 0.2, frostres = 0.2, shadowres = 0.2, arcaneres = 0.2 }
 W.pprot  = { sta = 2.0, armor = 0.1, def = 1.8, dodge = 0.85, parry = 0.8, block = 0.5, blockval = 0.4, hp = 0.2,
              sp = 0.8, spholy = 0.8, int = 0.4, mp5 = 0.6, spi = 0.1, hit = 1.6, exp = 1.8, str = 1.0, ap = 0.5,

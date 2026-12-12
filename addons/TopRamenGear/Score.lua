@@ -194,6 +194,18 @@ function ns.InitDB()
     if w then for k, v in pairs(old) do if w[k] == v then w[k] = ns.DEFAULT_W.resto[k] end end end
     db.weightsVersion = 10
   end
+  -- 1.29.0: Protection Warrior moved to WoWSims Forever's measured weights. Each weight still at the old Gear
+  -- default moves; one you set yourself stays.
+  if (db.weightsVersion or 1) < 11 then
+    local old = { armor = 0.1, def = 1.6, dodge = 0.85, parry = 0.8, block = 0.5, blockval = 0.35, exp = 3.0, str = 1.4,
+                  ap = 0.7, crit = 0.6, haste = 0.6, wdps = 5 }
+    local w = db.weights.wprot
+    if w then
+      for k, v in pairs(old) do if w[k] == v then w[k] = ns.DEFAULT_W.wprot[k] end end
+      for _, k in ipairs({ "hp5", "arp" }) do if w[k] == nil then w[k] = ns.DEFAULT_W.wprot[k] end end
+    end
+    db.weightsVersion = 11
+  end
   ns.db = db
   return db
 end
@@ -461,21 +473,46 @@ local LANDED = 0.92
 -- The Bear part is carried over from Cat: Bear Form has almost no data yet.
 local PAW_WHITE = { cat = 60, bear = 24 } -- white swings a minute at the paw's speed
 local ATTACKER_SPEED = 2.0                -- a typical enemy's swing, for "when struck" rates in procs per minute
+local CAST_TIME = 2.0                     -- a caster's or healer's average cast, for "on spellcast" procs (1.29.0)
 
 local function cdFromText(d)
   -- the tooltip says "(10 Min Cooldown)": match without caring about capitals (1.27.3)
-  local n, unit = (d or ""):lower():match("%((%d+%.?%d*) (%a+) cooldown%)")
+  d = (d or ""):lower()
+  -- 1.29.0: two parts, "(1 Min, 30 Sec Cooldown)" (Talisman of Ephemeral Power) was read as the 3 min default
+  local a, b = d:match("%((%d+) min, (%d+) sec cooldown%)")
+  if a then return tonumber(a) * 60 + tonumber(b) end
+  local n, unit = d:match("%((%d+%.?%d*) (%a+) cooldown%)")
   if not n then return 0 end
   unit = unit:lower()
   local mul = unit:find("^min") and 60 or unit:find("^hour") and 3600 or 1
   return tonumber(n) * mul
 end
 
-local STATWORD = { strength = "str", agility = "agi", stamina = "sta" }
+local STATWORD = { strength = "str", agility = "agi", stamina = "sta", spirit = "spi", intellect = "int" }
 local function parseEffect(d)
   d = (d or ""):lower()
   local dur = tonumber(d:match("for (%d+) sec") or d:match("lasts (%d+) sec") or 0)
-  local m = d:match("absorbs? (%d+)") or d:match("absorbing (%d+)")
+  -- 1.29.0: caster and healer effects. Mana: "Restores 30 mana every 1 sec for 10 sec" (Second Wind), "restoring
+  -- 1250 mana over 10 sec" (Mindtap Talisman), "Reduces the Mana cost of all spells by 150 for 10 sec" (Burst of
+  -- Knowledge); spell power: "Increases damage and healing done by magical spells and effects by up to 175"
+  local tick, every, total = d:match("(%d+) mana every (%d+%.?%d*) sec%a* for (%d+) sec")
+  if tick then
+    return { kind = "mana", val = tonumber(tick) * math.max(1, math.floor(tonumber(total) / math.max(0.1, tonumber(every)) + 0.5)) }
+  end
+  local m = d:match("restor%a* (%d+) mana") or d:match("gain (%d+) mana")
+  if m then return { kind = "mana", val = tonumber(m) } end
+  m = d:match("mana cost of [%a ]-spells by (%d+)")
+  if m and not d:find("%d+%%") then return { kind = "manacost", val = tonumber(m), dur = (dur > 0) and dur or 10 } end
+  m = d:match("damage and healing done by [%a ]-up to (%d+)")
+  if m then return { kind = "stat", st = { sp = tonumber(m), heal = tonumber(m) }, dur = dur } end
+  m = d:match("healing done by [%a ]-up to (%d+)") or d:match("healing [%a ]-by up to (%d+)")
+  if m and dur > 0 then
+    local sp = d:match("damage done by [%a ]-up to (%d+)") or d:match("spell damage by up to (%d+)")
+    return { kind = "stat", st = { heal = tonumber(m), sp = sp and tonumber(sp) or nil }, dur = dur }
+  end
+  m = d:match("spell damage by up to (%d+)") or d:match("damage done by [%a ]-spells[%a ]- by up to (%d+)")
+  if m and dur > 0 then return { kind = "stat", st = { sp = tonumber(m) }, dur = dur } end
+  m = d:match("absorbs? (%d+)") or d:match("absorbing (%d+)")
   if m then return { kind = "absorb", val = tonumber(m), dur = dur } end
   -- 1.27.3: "reduce all damage taken by 51 for 10 sec" (Force of Will): every hit you take in that time is 51 smaller
   m = d:match("damage taken by (%d+)") or d:match("reduces? damage taken by (%d+)")
@@ -491,6 +528,8 @@ local function parseEffect(d)
   local word, n = d:match("(strength) by (%d+)")
   if not word then word, n = d:match("(agility) by (%d+)") end
   if not word then word, n = d:match("(stamina) by (%d+)") end
+  if not word then word, n = d:match("(spirit) by (%d+)") end
+  if not word then word, n = d:match("(intellect) by (%d+)") end
   if word then return { kind = "stat", st = { [STATWORD[word]] = tonumber(n) }, dur = dur } end
   local chance = tonumber(d:match("proc chance: (%d+%.?%d*)%%") or d:match("(%d+%.?%d*)%% chance") or 0)
   if d:find("extra attack") then
@@ -522,9 +561,35 @@ ns.parseEffect = parseEffect
 
 function ns.EffectStats(it, mode, scen)
   if not it or not it.fx then return nil end
-  if ns.IsCaster(mode) then return nil end -- melee procs and use effects don't help a caster or healer (yet)
   local out, S, any = {}, FORM_SPEED[mode], false
   local function add(st, f) for k, v in pairs(st) do out[k] = (out[k] or 0) + v * f; any = true end end
+  -- 1.29.0: casters and healers get their effects too: stat buffs (Spirit, Intellect, spell power, healing),
+  -- mana, and procs on a spell cast. Melee procs still don't help them.
+  if ns.IsCaster(mode) then
+    for _, f in ipairs(it.fx) do
+      local trig, desc = f[1], f[2]
+      local e = parseEffect(desc)
+      local onCast = desc:lower():find("spell") or desc:lower():find("cast")
+      if e and (trig == "use" or (trig == "hit" and onCast)) then
+        local perMin, uptime
+        if trig == "use" then
+          local cd = cdFromText(desc); if cd == 0 then cd = 180 end
+          perMin = 60 / cd
+          uptime = math.min(1, (e.dur or 0) / cd)
+        else
+          -- a cast every CAST_TIME seconds; a stated chance, else 2%
+          perMin = ((e.chance and e.chance > 0) and e.chance / 100 or 0.02) * 60 / CAST_TIME
+          uptime = math.min(1, perMin * ((e.dur and e.dur > 0) and e.dur or 10) / 60)
+        end
+        -- "Every spell cast reduces the bonus" (Zandalarian Hero Charm): about half on average
+        if e.kind == "stat" and desc:lower():find("cast reduces") then uptime = uptime / 2 end
+        if e.kind == "stat" then add(e.st, uptime)
+        elseif e.kind == "mana" then add({ mp5 = perMin * e.val / 12 }, 1)
+        elseif e.kind == "manacost" then add({ mp5 = perMin * e.val * e.dur / CAST_TIME / 12 }, 1) end
+      end
+    end
+    return any and out or nil
+  end
   for _, f in ipairs(it.fx) do
     local trig, desc = f[1], f[2]
     local e = parseEffect(desc)
