@@ -2,7 +2,7 @@
 ## Title: Top Ramen Explorer
 ## Notes: /tre finds the spots you still need for the Adventure > Explorer achievements and guides you there. /tre help for options.
 ## Author: Top Ramen
-## Version: 1.3.0
+## Version: 1.4.0
 ## SavedVariables: TopRamenExplorerDB, TopRamenLauncherDB
 ## OptionalDeps: TomTom
 ## IconTexture: Interface\AddOns\TopRamenExplorer\Media\trIcon
@@ -21,6 +21,7 @@ Data.lua
 Unverified.lua
 Cataclysm.lua
 Share.lua
+Guild.lua
 Pins.lua
 Window.lua
 TRLauncher.lua

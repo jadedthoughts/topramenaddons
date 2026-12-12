@@ -25,6 +25,12 @@ How it works
   press Ctrl+V, then Import (Import and Clear stay greyed out until there's
   text). Their spots count as confirmed; spots you found yourself are kept.
   (WoW doesn't let addons use the clipboard, so you press the keys.)
+- Guild collecting: the Guild Master can click Collect guild spots in the
+  Export window (or type /tre collect). Every online guildmate running
+  Top Ramen Explorer 1.4.0 or later sends their discovered spots back on
+  their own over the next minute and a half. Guild spots then shows them
+  all, grouped by player, ready to copy. Anyone can untick "Share my spots
+  with the guild" (or type /tre guildshare) to keep theirs private.
 - Confirmed spots come first. Every time an area pops, the addon saves where
   you were standing (account-wide, so your alts get it). A few confirmed spots
   also ship in Data.lua. These show blue in the window and on the map.
@@ -56,6 +62,8 @@ Using it
 /tre pins          show or hide the spots on the world map
 /tre unignore      bring back every skipped spot
 /tre probe         print what the game reports, for troubleshooting
+/tre collect       Guild Master: ask online guildmates for their spots
+/tre guildshare    turn sharing your spots with the guild on or off
 
 On the world map: blue dots are confirmed trigger spots, gold dots are enclosed patches (almost always a real area),
 grey dots touch the map edge (may be unreachable), green is the one you're being

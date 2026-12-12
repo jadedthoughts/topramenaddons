@@ -17,7 +17,7 @@ function ns.Print(msg) print(GOLD .. "Top Ramen Explorer|r: " .. tostring(msg)) 
 ---------------------------------------------------------------------------
 -- saved settings
 ---------------------------------------------------------------------------
-local DEFAULTS = { pins = true, autoNext = true, ignore = {}, found = {}, shared = {} }
+local DEFAULTS = { pins = true, autoNext = true, ignore = {}, found = {}, shared = {}, guildSpots = {}, shareGuild = true }
 
 local function initDB()
   TopRamenExplorerDB = TopRamenExplorerDB or {}
@@ -764,6 +764,8 @@ local function help()
   print("  " .. GOLD .. "/tre save <area>|r - save where you stand as the spot for an area (if one popped but wasn't saved)")
   print("  " .. GOLD .. "/tre export|r - your confirmed spots as text to give to other players")
   print("  " .. GOLD .. "/tre import|r - paste in another player's confirmed spots")
+  print("  " .. GOLD .. "/tre collect|r - Guild Master: collect every online guildmate's spots")
+  print("  " .. GOLD .. "/tre guildshare|r - turn sharing your spots with the guild on or off")
   print("  " .. GOLD .. "/tre missing|r - list the area names this zone still needs")
   print("  " .. GOLD .. "/tre pins|r - show or hide spots on the world map")
   print("  " .. GOLD .. "/tre unignore|r - bring back every skipped spot")
@@ -833,6 +835,10 @@ SlashCmdList.TOPRAMENEXPLORER = function(msg)
   elseif cmd == "clear" then ns.ClearMarks()
   elseif cmd == "export" or cmd == "share" then ns.ShowExport()
   elseif cmd == "import" then ns.ShowImport()
+  elseif cmd == "collect" then ns.CollectGuildSpots()
+  elseif cmd == "guildshare" then
+    ns.SetSharingGuild(not ns.SharingGuild())
+    ns.Print("sharing your spots with the guild: " .. (ns.SharingGuild() and "on" or "off") .. ".")
   elseif cmd == "found" then
     local n = 0
     ns.Print("spots you've saved (zone / area / x, y):")
