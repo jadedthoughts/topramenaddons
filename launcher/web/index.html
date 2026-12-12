@@ -78,10 +78,26 @@
   .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--trim); border-top-color:var(--gold);
     border-radius:50%; animation:s 0.8s linear infinite; vertical-align:-1px; margin-right:6px; }
   @keyframes s { to { transform:rotate(360deg); } }
-  .procs { background:var(--panel); border:1px solid var(--trim); border-radius:8px; padding:11px 14px; margin-bottom:12px; }
+  .tabs { display:flex; gap:4px; margin:0 0 12px; border-bottom:1px solid var(--line); }
+  .tabs button { border:1px solid transparent; border-bottom:none; border-radius:8px 8px 0 0; background:none;
+    color:var(--muted); padding:7px 16px 6px; margin-bottom:-1px; font-weight:600; }
+  .tabs button:hover:not(:disabled) { background:rgba(58,43,20,.5); color:var(--text); }
+  .tabs button.on { background:var(--panel); border-color:var(--line); color:var(--gold); }
+  .tabs button.fresh { color:#2dd4bf; }
+  .tabs button.fresh.on { color:#2dd4bf; border-color:#1f6b60; }
+  .tabs .new { font-size:10.5px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:#0e0c09;
+    background:#2dd4bf; border-radius:4px; padding:1px 6px; margin-left:7px; vertical-align:1px; }
+  .procs { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:11px 14px; margin-bottom:12px; }
   .procs .head { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
   .procs .head .t { flex:1; font-weight:600; color:var(--gold); font-size:15px; }
   .procs .sum { color:var(--muted); font-size:12.5px; margin-bottom:8px; }
+  .procs .empty { padding:14px 0; }
+  .rec { display:grid; grid-template-columns:1fr auto; gap:2px 14px; border-top:1px solid var(--line); padding:7px 0; }
+  .rec .w { font-weight:600; }
+  .rec .w .tag { color:#2dd4bf; border-color:#1f6b60; background:#0f2a27; }
+  .rec .s { color:var(--muted); font-size:12.5px; text-align:right; white-space:nowrap; }
+  .rec .g { grid-column:1 / span 2; color:var(--dim); font-size:12px; }
+  .rec .warn { grid-column:1 / span 2; color:var(--orange); font-size:12px; }
   .procs .it { border-top:1px solid var(--line); padding:7px 0; }
   .procs .it .nm { font-weight:600; }
   .procs .it .r { color:var(--text); font-size:13px; }
@@ -112,7 +128,9 @@
     <input id="pathInput" placeholder="C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns" spellcheck="false">
     <button class="small" id="btnPathSave">Use this folder</button>
   </div>
+  <div class="tabs" id="tabs" style="display:none"></div>
   <div id="notices"></div>
+  <div id="procsView" style="display:none"></div>
   <div class="list" id="list"><div class="empty"><span class="spin"></span>Checking for updates…</div></div>
 </main>
 <footer>
@@ -123,7 +141,7 @@
 </footer>
 <script>
 const $ = id => document.getElementById(id);
-let state = null, busy = false, flash = null, procs = null;
+let state = null, busy = false, flash = null, procs = null, tab = 'addons';
 
 async function api(path, body) {
   const opt = body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) };
@@ -151,10 +169,22 @@ function render() {
   if (s.launcherUpdate) n += s.canSelfUpdate
     ? `<div class="notice info lup"><span>A new launcher (version ${esc(s.launcherUpdate)}) is available.</span><button class="primary small" id="btnSelf">Update launcher</button></div>`
     : `<div class="notice info">A new launcher (version ${esc(s.launcherUpdate)}) is available. <a id="getLauncher">Download it</a>, then close this one and run the new file.</div>`;
-  if (procs) n += procsHTML(procs);
   $('notices').innerHTML = n;
-  if ($('procsClose')) $('procsClose').onclick = () => { procs = null; render(); };
-  if ($('procsAgain')) { $('procsAgain').disabled = busy; $('procsAgain').onclick = analyzeProcs; }
+
+  // tabs: Addons, and Proc Records once Top Ramen Procs is installed (teal with "New" when recordings wait)
+  const pr = s.procs;
+  if (!pr && tab === 'procs') tab = 'addons';
+  const fresh = pr && pr.new > 0;
+  $('tabs').style.display = pr ? 'flex' : 'none';
+  $('tabs').innerHTML = pr ? `<button data-tab="addons" class="${tab === 'addons' ? 'on' : ''}">Addons</button>`
+    + `<button data-tab="procs" class="${tab === 'procs' ? 'on' : ''}${fresh ? ' fresh' : ''}" title="${fresh ? pr.new + ' recording' + (pr.new === 1 ? '' : 's') + ' not analyzed yet' : 'Proc rates from your Top Ramen Procs recordings'}">Proc Records${fresh ? '<span class="new">New</span>' : ''}</button>` : '';
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  $('procsView').style.display = tab === 'procs' ? 'block' : 'none';
+  $('list').style.display = tab === 'procs' ? 'none' : 'flex';
+  if (tab === 'procs') {
+    $('procsView').innerHTML = procs ? procsHTML(procs) : '<div class="empty"><span class="spin"></span>Reading your recordings and combat logs…</div>';
+    if ($('procsAgain')) { $('procsAgain').disabled = busy; $('procsAgain').onclick = analyzeProcs; }
+  }
   if ($('getLauncher')) $('getLauncher').onclick = () => api('openURL', { URL: s.launcherUrl });
   if ($('btnSelf')) { $('btnSelf').disabled = busy; $('btnSelf').onclick = selfUpdate; }
 
@@ -167,7 +197,6 @@ function render() {
       if (a.status === 'update') btn = `<button class="primary small" data-f="${esc(a.folder)}">Update</button>`;
       else if (a.status === 'missing') btn = `<button class="small" data-f="${esc(a.folder)}">Install</button>`;
       else if (a.status === 'current') btn = `<button class="link" data-f="${esc(a.folder)}" title="Download this version again, to repair a broken copy">Reinstall</button>`;
-      if (a.folder === 'TopRamenProcs' && a.installed) btn = `<button class="small" data-procs title="Work out the proc rates from your recordings and the game's combat log">Analyze procs</button>` + btn;
       const ver = a.installed
         ? `Installed <b>${esc(a.installed)}</b> &nbsp;·&nbsp; Latest <b>${esc(a.latest)}</b>`
         : `Latest <b>${esc(a.latest)}</b>`;
@@ -178,7 +207,6 @@ function render() {
         <div class="v">${ver}</div></div>`;
     }).join('');
     L.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => install([b.dataset.f]));
-    L.querySelectorAll('button[data-procs]').forEach(b => { b.disabled = busy || !s.pathOk; b.onclick = analyzeProcs; });
   }
   $('chkTest').checked = !!s.showTest;
   $('chkTest').disabled = busy;
@@ -218,17 +246,22 @@ function mins(secs) {
   secs = Math.round(secs || 0);
   return secs >= 3600 ? `${Math.floor(secs / 3600)}h ${String(Math.floor(secs % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
 }
+function when(t) {
+  const d = new Date(t * 1000);
+  return d.toLocaleDateString(undefined, { month:'short', day:'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' });
+}
 function procsHTML(r) {
-  let h = `<div class="procs"><div class="head"><span class="t">Proc rates</span>
-    <button class="small" id="procsAgain">Analyze again</button><button class="link" id="procsClose">Close</button></div>`;
-  if (r.error) return h + `<div class="notice err" style="margin:0">${esc(r.error)}</div></div>`;
-  h += `<div class="sum">${r.sessions} recording${r.sessions === 1 ? '' : 's'}, ${r.fights} fight${r.fights === 1 ? '' : 's'}, ${mins(r.combatSecs)} in combat`
+  let h = '';
+  if (r.error) return `<div class="notice err">${esc(r.error)}</div><button class="small" id="procsAgain">Try again</button>`;
+  // proc rates
+  h += `<div class="procs"><div class="head"><span class="t">Proc rates</span>
+    <button class="small" id="procsAgain" title="Read the recordings and combat logs again">Analyze again</button></div>`;
+  h += `<div class="sum">${r.fights} fight${r.fights === 1 ? '' : 's'}, ${mins(r.combatSecs)} in combat`
     + (r.logs && r.logs.length ? `, from ${r.logs.length} combat log file${r.logs.length === 1 ? '' : 's'}` : '') + '.'
-    + (r.resultsFile ? ' Saved for the game: type <b>/reload</b> in WoW and open <b>/trp</b> to see them there.' : '') + '</div>';
+    + (r.resultsFile ? ' Also in the game: type <b>/reload</b> and open <b>/trp</b>.' : '') + '</div>';
   if (r.missing) h += `<div class="notice info" style="margin:0 0 6px">${esc(r.missing)}</div>`;
   for (const it of r.items || []) {
-    const d = [];
-    d.push(`${it.procs} procs in ${mins(it.secs)} worn, ${it.hits} ${esc(it.hitWord)}`);
+    const d = [`${it.procs} procs in ${mins(it.secs)} worn, ${it.hits} ${esc(it.hitWord)}`];
     for (const f of it.forms || []) if (f.form !== 'none' && (f.white || f.procs))
       d.push(`${f.form === 'cat' ? 'Cat' : 'Bear'} Form: ${f.procs} procs on ${f.white} white swings`);
     if (it.sim) d.push(`WoWSims: ${esc(it.sim)}`);
@@ -238,9 +271,29 @@ function procsHTML(r) {
       ${it.effect ? `<div class="d">${esc(it.effect)}</div>` : ''}</div>`;
   }
   const loose = (r.unmatched || []).filter(u => !u.notGear);
-  if (loose.length) h += `<div class="loose">Procs not yet tied to one item (swap one of the possible items between fights to tell them apart): `
+  if (loose.length) h += `<div class="loose">Procs not tied to one item yet (swap one of the possible items between fights to tell them apart): `
     + loose.map(u => `${esc(u.name)} (${u.procs}${u.couldBe && u.couldBe.length ? ', ' + esc(u.couldBe.join(' or ')) : ''})`).join('; ') + '</div>';
+  h += '</div>';
+  // recordings, newest first
+  const recs = (r.recordings || []).slice().reverse();
+  h += `<div class="procs"><div class="head"><span class="t">Recordings</span></div>`;
+  if (!recs.length) h += `<div class="empty">None yet. In the game type <b>/trp</b> and follow the steps.</div>`;
+  for (const x of recs) {
+    const end = x.stop ? new Date(x.stop * 1000).toLocaleTimeString(undefined, { hour:'numeric', minute:'2-digit' }) : 'still recording';
+    h += `<div class="rec"><div class="w">${when(x.start)} to ${end}${x.new ? '<span class="tag">New</span>' : ''}</div>
+      <div class="s">${esc(x.player || '?')} · ${x.fights} fight${x.fights === 1 ? '' : 's'} · ${mins(x.combatSecs)}</div>
+      <div class="g">${x.gear.length ? 'Proc gear: ' + x.gear.map(esc).join(', ') : 'No proc gear worn'}</div>
+      ${x.fights && !x.logged ? `<div class="warn">No combat log covers this one, so it adds nothing. Click Combat log in /trp before fighting (chat says "Combat being logged").</div>` : ''}</div>`;
+  }
   return h + '</div>';
+}
+
+function showTab(t) {
+  tab = t;
+  render();
+  document.querySelector('main').scrollTo(0, 0);
+  // analyze on opening when there's nothing shown yet or new recordings are waiting
+  if (t === 'procs' && (!procs || (state.procs && state.procs.new > 0))) analyzeProcs();
 }
 
 async function analyzeProcs() {
@@ -249,8 +302,8 @@ async function analyzeProcs() {
   $('msg').innerHTML = '<span class="spin"></span>Reading your combat logs… (big logs take a little while)';
   try { procs = await api('procs', {}); }
   catch (e) { procs = { error: 'Something went wrong: ' + e.message }; }
+  try { state = await api('state'); } catch (e) {}  // clears the New badge
   busy = false; render();
-  document.querySelector('main').scrollTo(0, 0);
 }
 
 async function selfUpdate() {
@@ -281,6 +334,8 @@ async function check(quiet) {
   try { state = await api('check', {}); }
   catch (e) { flash = { kind:'err', html: "Lost touch with the launcher program. Close this window and open the launcher again." }; }
   busy = false; render();
+  // new recordings saved while the Proc Records tab is open: read them
+  if (tab === 'procs' && state && state.procs && state.procs.new > 0) analyzeProcs();
 }
 $('btnCheck').onclick = () => check(false);
 // check again when you come back to the window, and every 10 minutes while it's open

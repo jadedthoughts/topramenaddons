@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -242,6 +243,7 @@ type procAnalysis struct {
 	coverFrom float64
 	coverTo   float64
 	logsRead  []string
+	seen      map[int]int // session index -> your lines inside its fights
 }
 
 func parseLogTime(m []string, sessTZ float64) float64 {
@@ -264,7 +266,7 @@ func parseLogTime(m []string, sessTZ float64) float64 {
 }
 
 func analyseProcs(logs []string, sessions []pSession) *procAnalysis {
-	A := &procAnalysis{items: map[int]*pItem{}, spells: map[string]*pSpell{}, coverFrom: math.Inf(1)}
+	A := &procAnalysis{items: map[int]*pItem{}, spells: map[string]*pSpell{}, coverFrom: math.Inf(1), seen: map[int]int{}}
 	rec := func(it pGearItem, slot int) *pItem {
 		r := A.items[it.ID]
 		if r == nil {
@@ -274,8 +276,10 @@ func analyseProcs(logs []string, sessions []pSession) *procAnalysis {
 		}
 		return r
 	}
+	sessionIdx := -1
 	sessionAt := func(t float64) *pSession {
 		for i := range sessions {
+			sessionIdx = i
 			s := &sessions[i]
 			stop := s.Stop
 			if stop == 0 {
@@ -358,6 +362,7 @@ func analyseProcs(logs []string, sessions []pSession) *procAnalysis {
 				continue
 			}
 			A.yours++
+			A.seen[sessionIdx]++
 			// your form: the power type on your own lines (rage = Bear, energy = Cat), else form auras
 			if srcMe {
 				p := 9
@@ -606,6 +611,17 @@ type ProcUnmatched struct {
 	NotGear bool     `json:"notGear"`
 	CouldBe []string `json:"couldBe"`
 }
+type ProcRecording struct {
+	Start      float64  `json:"start"`
+	Stop       float64  `json:"stop"`
+	Player     string   `json:"player"`
+	Account    string   `json:"account"`
+	Fights     int      `json:"fights"`
+	CombatSecs float64  `json:"combatSecs"`
+	Logged     bool     `json:"logged"` // the combat log covers it
+	Gear       []string `json:"gear"`   // proc items worn
+	New        bool     `json:"new"`    // not analyzed before this run
+}
 type ProcReport struct {
 	OK          bool            `json:"ok"`
 	Error       string          `json:"error,omitempty"`
@@ -618,6 +634,7 @@ type ProcReport struct {
 	Items       []ProcItem      `json:"items"`
 	Unmatched   []ProcUnmatched `json:"unmatched"`
 	ResultsFile string          `json:"resultsFile,omitempty"`
+	Recordings  []ProcRecording `json:"recordings"`
 }
 
 func (A *procAnalysis) owner(sp *pSpell) (int, string) {
@@ -682,7 +699,7 @@ func fmtDur(s float64) string {
 }
 
 func (A *procAnalysis) report(simRates map[int]string) ProcReport {
-	rep := ProcReport{OK: true, Logs: A.logsRead, Items: []ProcItem{}, Unmatched: []ProcUnmatched{}}
+	rep := ProcReport{OK: true, Logs: A.logsRead, Items: []ProcItem{}, Unmatched: []ProcUnmatched{}, Recordings: []ProcRecording{}}
 	enemy := 2.0
 	if len(A.enemyGaps) >= 20 {
 		enemy = median(A.enemyGaps)
@@ -988,13 +1005,30 @@ func AnalyzeProcs(addons string) ProcReport {
 		sessions = append(sessions, s...)
 	}
 	if len(sessions) == 0 {
-		return ProcReport{OK: true, Missing: "No recordings yet. In the game: /trp, click Combat log, Start recording, fight, Stop, Combat log again, then /reload."}
+		return ProcReport{OK: true, Items: []ProcItem{}, Unmatched: []ProcUnmatched{}, Recordings: []ProcRecording{}, Missing: "No recordings yet. In the game: /trp, click Combat log, Start recording, fight, Stop, Combat log again, then /reload."}
 	}
 	sort.Slice(sessions, func(i, j int) bool { return sessions[i].Start < sessions[j].Start })
 	logs := procLogs(filepath.Join(forever, "Logs"), sessions)
 	A := analyseProcs(logs, sessions)
 	rep := A.report(gearSimRates(addons))
-	for _, s := range sessions {
+	prev := lastAnalyzed(addons)
+	for i, s := range sessions {
+		r := ProcRecording{Start: s.Start, Stop: s.Stop, Player: s.Player, Account: s.Account, Fights: len(s.Fights),
+			Logged: A.seen[i] > 0, Gear: []string{}, New: s.Stop > float64(prev)}
+		have := map[string]bool{}
+		for _, g := range s.Gear {
+			for _, it := range g.Items {
+				if it.FX != "" && it.Name != "" && !have[it.Name] {
+					have[it.Name] = true
+					r.Gear = append(r.Gear, it.Name)
+				}
+			}
+		}
+		sort.Strings(r.Gear)
+		for _, f := range s.Fights {
+			r.CombatSecs += f[1] - f[0]
+		}
+		rep.Recordings = append(rep.Recordings, r)
 		rep.Sessions++
 		rep.Fights += len(s.Fights)
 		for _, f := range s.Fights {
@@ -1054,4 +1088,70 @@ func writeProcResults(addons string, rep ProcReport) (string, error) {
 		return "", err
 	}
 	return p, os.Rename(tmp, p)
+}
+
+// ---------------------------------------------------------------------------
+// the tab's "New" badge: recordings saved since the last analysis (cheap; cached by file times)
+// ---------------------------------------------------------------------------
+
+type ProcStatus struct {
+	Sessions     int   `json:"sessions"`
+	New          int   `json:"new"`          // finished recordings newer than the last analysis
+	LastAnalyzed int64 `json:"lastAnalyzed"` // 0 = never
+}
+
+var procAt = regexp.MustCompile(`(?m)^\s*at\s*=\s*(\d+)`)
+
+func lastAnalyzed(addons string) int64 {
+	b, err := os.ReadFile(filepath.Join(addons, "TopRamenProcs", "Results", "Results.lua"))
+	if err != nil {
+		return 0
+	}
+	if m := procAt.FindSubmatch(b); m != nil {
+		n, _ := strconv.ParseInt(string(m[1]), 10, 64)
+		return n
+	}
+	return 0
+}
+
+var procStatusCache struct {
+	sync.Mutex
+	key string
+	val ProcStatus
+}
+
+// procStatus is nil when Top Ramen Procs isn't installed.
+func procStatus(addons string) *ProcStatus {
+	if installedVersion(filepath.Join(addons, "TopRamenProcs")) == "" {
+		return nil
+	}
+	notes, _ := filepath.Glob(filepath.Join(foreverDir(addons), "WTF", "Account", "*", "SavedVariables", "TopRamenProcs.lua"))
+	key := addons
+	for _, p := range append(notes, filepath.Join(addons, "TopRamenProcs", "Results", "Results.lua")) {
+		if st, err := os.Stat(p); err == nil {
+			key += fmt.Sprintf("|%s:%d:%d", p, st.ModTime().UnixNano(), st.Size())
+		}
+	}
+	c := &procStatusCache
+	c.Lock()
+	defer c.Unlock()
+	if c.key == key {
+		v := c.val
+		return &v
+	}
+	st := ProcStatus{LastAnalyzed: lastAnalyzed(addons)}
+	for _, p := range notes {
+		ss, err := readProcNotes(p, "")
+		if err != nil {
+			continue
+		}
+		for _, s := range ss {
+			st.Sessions++
+			if s.Stop > 0 && len(s.Fights) > 0 && s.Stop > float64(st.LastAnalyzed) {
+				st.New++
+			}
+		}
+	}
+	c.key, c.val = key, st
+	return &st
 }

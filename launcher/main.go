@@ -147,6 +147,7 @@ type State struct {
 	LauncherURL     string       `json:"launcherUrl,omitempty"`
 	CanSelfUpdate   bool         `json:"canSelfUpdate,omitempty"`
 	Stale           bool         `json:"stale,omitempty"`
+	Procs           *ProcStatus  `json:"procs,omitempty"` // Top Ramen Procs installed: the Proc Records tab
 }
 
 type App struct {
@@ -340,6 +341,9 @@ func (a *App) state() State {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := State{LauncherVersion: Version, AddOnsPath: a.cfg.AddOnsPath, PathOK: isAddOnsDir(a.cfg.AddOnsPath), ShowTest: a.cfg.ShowTest}
+	if s.PathOK {
+		s.Procs = procStatus(a.cfg.AddOnsPath)
+	}
 	if !a.checkedAt.IsZero() {
 		s.CheckedAt = a.checkedAt.Format("3:04 PM")
 	}
