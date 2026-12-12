@@ -262,7 +262,8 @@ local TT = {
   { "increases defense by (%d+)", "def" }, { "^equip: %+(%d+) defense%.?$", "def" },
   { "hit rating by (%d+)", "hit" }, { "critical strike rating by (%d+)", "crit" }, { "dodge rating by (%d+)", "dodge" },
   { "parry rating by (%d+)", "parry" }, { "haste rating by (%d+)", "haste" }, { "expertise rating by (%d+)", "exp" },
-  { "chance to hit by (%d+)%%", "hit", 10 }, { "critical strike by (%d+)%%", "crit", 14 }, { "chance to dodge an attack by (%d+)%%", "dodge", 12 },
+  -- 1.31.0: "by 2.0%" (Devilsaur Armor) was read as 0%: the number may have a decimal
+  { "chance to hit by ([%d%.]+)%%", "hit", 10 }, { "critical strike by ([%d%.]+)%%", "crit", 14 }, { "chance to dodge an attack by ([%d%.]+)%%", "dodge", 12 },
   { "damage and healing done by magical spells and effects by up to (%d+)", "sp" },
   { "damage done by magical spells and effects by up to (%d+)", "sp" }, { "spell power by (%d+)", "sp" },
   { "^equip: restores (%d+) mana per 5 sec", "mp5" }, { "restores (%d+) health per 5 sec", "hp5" },
@@ -331,6 +332,48 @@ function ns.ClearCache() wipe(cache) end
 function ns.ItemStatsFresh(link) cache[link] = nil; recheck[link] = true; return ns.ItemStats(link) end
 function ns.ItemStatsKnownBad(link) return cache[link] == false end
 
+-- one tooltip line (lower case) into stats and effects; also used for set bonus lines (1.31.0)
+local function readLine(l, st, fx)
+  local used = false
+  local h, d = l:match("healing done by up to (%d+) and damage done by up to (%d+)")
+  if h then
+    used = true
+    if st.heal == nil then st.heal = tonumber(h) end
+    st.sp = (st.sp or 0) + tonumber(d)
+  end
+  for _, p in ipairs(used and {} or TT) do
+    local a, b = l:match(p[1])
+    if a then
+      used = true
+      local key = p[2] == "res" and (b .. "res") or p[2]
+      if st[key] == nil then st[key] = tonumber(a) * (p[3] or 1) end
+      break
+    end
+  end
+  if not used then
+    local kind, body = l:match("^(equip): (.*)$")
+    if not kind then kind, body = l:match("^(use): (.*)$") end
+    if not kind then kind, body = l:match("^(chance on hit): (.*)$") end
+    if kind == "use" then
+      fx[#fx + 1] = { "use", body }
+    elseif kind == "chance on hit" then
+      fx[#fx + 1] = { "hit", body }
+    -- 1.28.7: damage on every hit, no chance: "Melee attacks with this weapon deal 36 Frost damage" (Iceblade
+    -- Hacker). Read as an on-hit effect that always fires.
+    elseif kind == "equip" and body:find("attacks") and body:find("deals? %d+") and not body:find("chance")
+        and not body:find("^improves") and not body:find("^increases") then
+      fx[#fx + 1] = { "always", body }
+    -- 1.27.6: also "Melee and Ranged attacks have a chance to deal 123 to 185 Fire damage" (Heart of Wyrmthalak)
+    elseif kind == "equip" and (body:find("chance on") or body:find("on hit") or body:find("on melee hit")
+        or ((body:find("have a chance to") or body:find("has a chance to")) and body:find("attack")))
+        and not body:find("^improves") and not body:find("^increases") then
+      fx[#fx + 1] = { body:find("when struck") and "struck" or "hit", body }
+    elseif kind == "equip" and body:find("when struck") then
+      fx[#fx + 1] = { "struck", body }
+    end
+  end
+end
+
 -- Exact stats of an item link, or nil (not loaded yet / not Druid gear).
 function ns.ItemStats(link)
   if not link then return nil end
@@ -350,6 +393,7 @@ function ns.ItemStats(link)
     end
   end
   local fx, pending = {}, false
+  local setName, setBonus
   local lines = ns.tooltipLines("link", link) or {}
   -- 1.25.0: bind type and profession requirements ("Requires Engineering (250)"), for crafted items
   local bop, reqProf, reqSkill, unique, classes
@@ -379,45 +423,17 @@ function ns.ItemStats(link)
     local l = line:lower()
     -- the game fills in "Chance on hit: / Equip: / Use:" text a moment after the rest of the tooltip
     if l:find("retrieving") or l:match("^chance on hit:%s*$") or l:match("^equip:%s*$") or l:match("^use:%s*$") then pending = true end
-    if not l:match("^%(%d%) set:") then
-      local used = false
-      local h, d = l:match("healing done by up to (%d+) and damage done by up to (%d+)")
-      if h then
-        used = true
-        if st.heal == nil then st.heal = tonumber(h) end
-        st.sp = (st.sp or 0) + tonumber(d)
-      end
-      for _, p in ipairs(used and {} or TT) do
-        local a, b = l:match(p[1])
-        if a then
-          used = true
-          local key = p[2] == "res" and (b .. "res") or p[2]
-          if st[key] == nil then st[key] = tonumber(a) * (p[3] or 1) end
-          break
-        end
-      end
-      if not used then
-        local kind, body = l:match("^(equip): (.*)$")
-        if not kind then kind, body = l:match("^(use): (.*)$") end
-        if not kind then kind, body = l:match("^(chance on hit): (.*)$") end
-        if kind == "use" then
-          fx[#fx + 1] = { "use", body }
-        elseif kind == "chance on hit" then
-          fx[#fx + 1] = { "hit", body }
-        -- 1.28.7: damage on every hit, no chance: "Melee attacks with this weapon deal 36 Frost damage" (Iceblade
-        -- Hacker). Read as an on-hit effect that always fires.
-        elseif kind == "equip" and body:find("attacks") and body:find("deals? %d+") and not body:find("chance")
-            and not body:find("^improves") and not body:find("^increases") then
-          fx[#fx + 1] = { "always", body }
-        -- 1.27.6: also "Melee and Ranged attacks have a chance to deal 123 to 185 Fire damage" (Heart of Wyrmthalak)
-        elseif kind == "equip" and (body:find("chance on") or body:find("on hit") or body:find("on melee hit")
-            or ((body:find("have a chance to") or body:find("has a chance to")) and body:find("attack")))
-            and not body:find("^improves") and not body:find("^increases") then
-          fx[#fx + 1] = { body:find("when struck") and "struck" or "hit", body }
-        elseif kind == "equip" and body:find("when struck") then
-          fx[#fx + 1] = { "struck", body }
-        end
-      end
+    -- 1.31.0: the set this item belongs to ("Feralheart Raiment (2/8)") and its bonuses ("(2) Set: +8 All Resistances.")
+    local sn = line:match("^(.-) %(%d+/%d+%)$")
+    if sn and not setName and not l:find("^requires") then setName = sn end
+    local sc, sb = line:match("^%((%d+)%) [Ss]et ?: (.+)$")
+    if sc then
+      setBonus = setBonus or {}
+      local t = setBonus[tonumber(sc)] or {}
+      t[#t + 1] = sb
+      setBonus[tonumber(sc)] = t
+    elseif not l:match("^%(%d%) set") then
+      readLine(l, st, fx)
     end
   end
   if st.wdps then st.wdps = math.floor(st.wdps * 100 + 0.5) / 100 end
@@ -427,7 +443,7 @@ function ns.ItemStats(link)
     spd = math.floor((tonumber(dlo) + tonumber(dhi)) / 2 / (st.wdps or st.rwdps) * 100 + 0.5) / 100
   end
   local id = tonumber(link:match("item:(%d+)"))
-  local it = { id = id, link = link, name = name, spd = spd, bop = bop, reqProf = reqProf, reqSkill = reqSkill, unique = unique, classes = classes, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
+  local it = { id = id, link = link, name = name, spd = spd, bop = bop, reqProf = reqProf, reqSkill = reqSkill, unique = unique, classes = classes, set = setBonus and setName or nil, setBonus = setBonus, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
                loc = equipLoc, cls = classID, sub = subclassID }
   -- weapons and anything with an effect line get read again shortly, in case part of the text was still loading;
   -- after that the result is kept
@@ -648,6 +664,51 @@ function ns.EffectStats(it, mode, scen)
         -- each proc takes val off every hit you take for its duration
         elseif e.kind == "reduce" then add({ sta = prevented(perMin * e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur, scen) }, 1) end
       end
+    end
+  end
+  return any and out or nil
+end
+
+-- 1.31.0: set bonuses. An item of a set is worth the bonus it completes: with n other pieces of its set worn
+-- (not counting the piece in its own slot, which it would replace), the "(n+1) Set:" bonus. So your worn set
+-- pieces carry their bonus, and an item that would break a bonus loses against them. All four Feralheart groups
+-- (caster, healer, melee, tank) share one set name, so they count together, as they do in the game.
+local setCache = {}
+local function bonusStats(text)
+  local c = setCache[text]
+  if c then return c end
+  local l = text:lower():gsub("%.%s*$", "")
+  local st, fx = {}, {}
+  local r = l:match("%+(%d+) all resistances")
+  if r then
+    for _, k in ipairs({ "fireres", "natureres", "frostres", "shadowres", "arcaneres" }) do st[k] = tonumber(r) end
+  else
+    readLine(l, st, fx)
+    if not next(st) and #fx == 0 then readLine("equip: " .. l, st, fx) end
+  end
+  c = { st = st, fx = (#fx > 0) and fx or nil }
+  setCache[text] = c
+  return c
+end
+function ns.SetPiecesWorn(set, exceptSlot, exceptLink)
+  local n = 0
+  for _, g in pairs((ns.Gear and ns.Gear()) or {}) do
+    if type(g) == "table" and g.set == set and g.s ~= exceptSlot and g.link ~= exceptLink then n = n + 1 end
+  end
+  return n
+end
+function ns.SetBonusGain(it, mode, scen)
+  if not it or not it.set or not it.setBonus then return nil end
+  local n = ns.SetPiecesWorn(it.set, it.s, it.link)
+  local lines = it.setBonus[n + 1]
+  if not lines then return nil end
+  local out, any = {}, false
+  for _, text in ipairs(lines) do
+    local b = bonusStats(text)
+    for k, v in pairs(b.st) do out[k] = (out[k] or 0) + v; any = true end
+    if b.fx then
+      local ex = ns.EffectStats({ fx = b.fx }, mode, scen)
+      if ex then for k, v in pairs(ex) do out[k] = (out[k] or 0) + v; any = true end end
     end
   end
   return any and out or nil
@@ -918,6 +979,8 @@ function ns.Score(items, mode, base, scen)
       if ns.IsHealer(mode) and not it.st.heal and it.st.sp then sum.heal = (sum.heal or 0) + it.st.sp end
       local ex = ns.EffectStats(it, mode, scen or 1)
       if ex then for k, v in pairs(ex) do sum[k] = (sum[k] or 0) + v end end
+      local sg = ns.SetBonusGain(it, mode, scen or 1)
+      if sg then for k, v in pairs(sg) do sum[k] = (sum[k] or 0) + v end end
     end
   end
   if ns.IsCaster(mode) then
