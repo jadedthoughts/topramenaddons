@@ -528,8 +528,18 @@ local function parseEffect(d)
   if m then return { kind = "mana", val = tonumber(m) } end
   m = d:match("mana cost of [%a ]-spells by (%d+)")
   if m and not d:find("%d+%%") then return { kind = "manacost", val = tonumber(m), dur = (dur > 0) and dur or 10 } end
-  m = d:match("damage and healing done by [%a ]-up to (%d+)")
+  m = d:match("damage and healing done by [%a ]-up to (%d+)") or d:match("spell damage and healing by up to (%d+)")
   if m then return { kind = "stat", st = { sp = tonumber(m), heal = tonumber(m) }, dur = dur } end
+  -- 1.31.1: "Increases your Spell Hit chance by 7% for 20 sec" (Eye of the Beast); "Increases your critical strike
+  -- chance with all spells and attacks by 5% for 20 sec or until you deal a non-periodic critical effect"
+  -- (Weakness Analyzer: gone after the first crit, about 10 sec)
+  m = d:match("spell hit chance by (%d+)%%")
+  if m and dur > 0 then return { kind = "stat", st = { shit = tonumber(m) * 10 }, dur = dur } end
+  m = d:match("critical strike chance with all spells and attacks by (%d+)%%")
+  if m and dur > 0 then
+    if d:find("until you deal") then dur = math.min(dur, 10) end
+    return { kind = "stat", st = { scrit = tonumber(m) * 14, crit = tonumber(m) * 14 }, dur = dur }
+  end
   m = d:match("healing done by [%a ]-up to (%d+)") or d:match("healing [%a ]-by up to (%d+)")
   if m and dur > 0 then
     local sp = d:match("damage done by [%a ]-up to (%d+)") or d:match("spell damage by up to (%d+)")
@@ -602,8 +612,10 @@ function ns.EffectStats(it, mode, scen)
           perMin = 60 / cd
           uptime = math.min(1, (e.dur or 0) / cd)
         else
-          -- a cast every CAST_TIME seconds; a stated chance, else 2%
-          perMin = ((e.chance and e.chance > 0) and e.chance / 100 or 0.02) * 60 / CAST_TIME
+          -- a cast every CAST_TIME seconds; the measured chance (ProcRates.lua), a stated one, else 2%
+          local rate = ns.PROC_RATES and it.id and ns.PROC_RATES[it.id]
+          local ch = (rate and rate.chance) or ((e.chance and e.chance > 0) and e.chance / 100) or 0.02
+          perMin = ch * 60 / CAST_TIME
           uptime = math.min(1, perMin * ((e.dur and e.dur > 0) and e.dur or 10) / 60)
         end
         -- "Every spell cast reduces the bonus" (Zandalarian Hero Charm): about half on average

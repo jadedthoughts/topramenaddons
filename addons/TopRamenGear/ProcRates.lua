@@ -221,4 +221,6 @@ ns.PROC_RATES = {
   -- 1.28.10, from WoWSims Forever's spell data (spell 15594, origin 12 Dec 2026): "6% on each melee hit taken that
   -- deals damage, the measured chance", with a 30 s internal cooldown
   [11810] = { chance = 0.06, icd = 30, src = "WoWSims spell data" }, -- Force of Will
+  -- 1.31.1, from WoWSims Forever's item data (procRate 8%, EV-0115): each landed harmful spell
+  [22268] = { chance = 0.08, src = "WoWSims item data" }, -- Draconic Infused Emblem
 }
