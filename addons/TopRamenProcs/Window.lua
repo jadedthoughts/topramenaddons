@@ -157,7 +157,7 @@ local function build()
   frame:SetPoint("CENTER")
   frame:SetFrameStrata("HIGH")
   frame:SetMovable(true); frame:SetResizable(true); frame:EnableMouse(true)
-  if frame.SetResizeBounds then frame:SetResizeBounds(560, 340, 1400, 1000)
+  if frame.SetResizeBounds then frame:SetResizeBounds(560, 480, 1400, 1000)
   elseif frame.SetMinResize then frame:SetMinResize(560, 340) end
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", function(self) if not InCombatLockdown() then self:StartMoving() end end)
@@ -249,7 +249,7 @@ local function build()
     fs:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -6 or -4)
     fs:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
     fs:SetJustifyH("LEFT")
-    fs:SetWordWrap(false)
+    fs:SetWordWrap(true) -- a long step wraps onto a second line in a narrow window
     Wd.steps[i] = fs
     prev = fs
   end
@@ -259,12 +259,13 @@ local function build()
   why:SetJustifyH("LEFT")
   why:SetText("WoW Forever doesn't let addons read the combat log, so the procs are counted outside the game from the combat log file and these notes. After a game restart the combat log is off again.")
 
-  local top = UI.HEAD_H + 12 + 18 + 10 + 16 + 6 + #STEPS * 18 + 8 + 28
+  -- the list starts under the text above it, however many lines the steps wrap onto
   local well = UI.Panel(frame, C.well)
-  well:SetPoint("TOPLEFT", 10, -top)
+  well:SetPoint("TOP", why, "BOTTOM", 0, -10)
+  well:SetPoint("LEFT", frame, "LEFT", 10, 0)
   well:SetPoint("BOTTOMRIGHT", -10, 34)
   Wd.scroll = CreateFrame("ScrollFrame", "TopRamenProcsScroll", frame, "UIPanelScrollFrameTemplate")
-  Wd.scroll:SetPoint("TOPLEFT", 12, -(top + 4))
+  Wd.scroll:SetPoint("TOPLEFT", well, "TOPLEFT", 2, -4)
   Wd.scroll:SetPoint("BOTTOMRIGHT", -32, 36)
   Wd.child = CreateFrame("Frame", nil, Wd.scroll)
   Wd.child:SetSize(1, 1)
@@ -326,8 +327,8 @@ function ns.Layout()
     lb:ClearAllPoints(); lb:SetPoint("RIGHT", tg, "LEFT", -6, 0)
   else
     Wd.bar:Hide(); Wd.head:Show(); Wd.body:Show(); Wd.grip:Show()
-    if frame.SetResizeBounds then frame:SetResizeBounds(560, 340, 1400, 1000) end
-    frame:SetSize(d.fullW or W, d.fullH or H)
+    if frame.SetResizeBounds then frame:SetResizeBounds(560, 480, 1400, 1000) end
+    frame:SetSize(math.max(tonumber(d.fullW) or W, 560), math.max(tonumber(d.fullH) or H, 480))
     lb:SetSize(130, 24); tg:SetSize(130, 24)
     tg:ClearAllPoints(); tg:SetPoint("RIGHT", Wd.minBtn, "LEFT", -6, 0)
     lb:ClearAllPoints(); lb:SetPoint("RIGHT", tg, "LEFT", -6, 0)

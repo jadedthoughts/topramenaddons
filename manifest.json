@@ -72,18 +72,18 @@
     {
       "folder": "TopRamenProcs",
       "title": "Top Ramen Procs",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "notes": "/trp opens the proc recorder: it switches on the game's combat log file and notes which gear you wore and when, so how often each item really procs can be worked out outside the game (Forever doesn't let addons read the combat log). Helps Top Ramen Gear score proc items.",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenProcs-0.7.0.zip",
-      "size": 68427,
-      "sha256": "3e2eb5a12d9bab9d7b1ff05cae7fd1912a8bb0d75248b3b51219b765d07b4c99",
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenProcs-0.7.1.zip",
+      "size": 68506,
+      "sha256": "48761c3cefe39243ca6a45e5fa2e64a75a2dcfd3c83d3defc759a5dc52d0746c",
       "keep": [
         "Results"
       ]
     }
   ],
   "launcher": {
-    "version": "1.14.0",
+    "version": "1.15.0",
     "url": "https://github.com/jadedthoughts/topramenaddons/raw/main/releases/TopRamenLauncher.zip",
     "exe": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenLauncher.exe",
     "exeApi": "https://api.github.com/repos/jadedthoughts/topramenaddons/contents/releases/TopRamenLauncher.exe?ref=main",
