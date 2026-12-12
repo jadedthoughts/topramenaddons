@@ -443,6 +443,15 @@ local function hitsPerMin(mode, scen)
   return scen == 3 and 84 or 34                      -- tanks (Bear: Swipe on 3 targets)
 end
 local function hitsTakenPerMin(mode, scen) if ns.IsTank(mode) then return scen == 3 and 60 or 25 end return 0 end
+-- 1.28.10: damage an effect prevents (absorbs, "reduce damage taken") as a Stamina equivalent, from its share of the
+-- damage you take: a tank takes about 450 a second from a raid boss (our Bear sim: 410-460) and about twice that
+-- from a 3-mob pull. 1% of that prevented is worth about 6.5 Stamina, the rate armor gets at 60 (350 Bear Form armor
+-- = about 2.5% less damage = about 33 points = 16 Stamina). Before this, every 10 damage prevented a minute counted
+-- as a full Stamina point, which made Force of Will look like a top trinket.
+local function prevented(perMin, scen)
+  local taken = 27000 * (scen == 3 and 2 or 1)
+  return perMin / taken * 100 * 6.5
+end
 ns.CTX = { wdps = 0, ap = 0, wspd = 0 } -- equipped weapon DPS, attack power and main-hand speed, for procs
 -- only hits that land can proc (misses, dodges and parries don't): about 92% of swings
 local LANDED = 0.92
@@ -524,8 +533,8 @@ function ns.EffectStats(it, mode, scen)
         local cd = cdFromText(desc); if cd == 0 then cd = 180 end
         if e.kind == "stat" then add(e.st, math.min(1, (e.dur or 0) / cd))
         elseif e.kind == "dmg" then add({ ap = e.val * ((e.aoe and scen == 3) and 3 or 1) / cd * 14 }, 1)
-        elseif e.kind == "absorb" then add({ sta = e.val / 10 * math.min(1, 60 / cd) }, 1)
-        elseif e.kind == "reduce" then add({ sta = e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur / 10 * math.min(1, 60 / cd) }, 1) end
+        elseif e.kind == "absorb" then add({ sta = prevented(e.val * math.min(1, 60 / cd), scen) }, 1)
+        elseif e.kind == "reduce" then add({ sta = prevented(e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur * math.min(1, 60 / cd), scen) }, 1) end
       else
         -- a proc's chance per landed hit = PPM x speed / 60. The PPM: a measured rate from ProcRates.lua (WoWSims
         -- Forever) first, else 1. The speed: the weapon's printed speed (the item's own if it's a weapon, else your
@@ -554,13 +563,16 @@ function ns.EffectStats(it, mode, scen)
           n = math.min(n, 60 / it.spd + 8)
         end
         local perMin = perHit * n * (trig == "struck" and 1 or LANDED)
+        -- an internal cooldown (Force of Will: 30 s): after a proc it can't fire again until the cooldown ends,
+        -- then waits for its chance as usual (1.28.10)
+        if rate and rate.icd and perMin > 0 then perMin = 60 / (rate.icd + 60 / perMin) end
         -- an AoE proc's damage lands on every target: 3x on the 3-target line (1.27.4)
         if e.kind == "dmg" then add({ ap = perMin * e.val * ((e.aoe and scen == 3) and 3 or 1) / 60 * 14 }, 1)
         elseif e.kind == "stat" then add(e.st, math.min(1, perMin * ((e.dur and e.dur > 0) and e.dur or 10) / 60))
         elseif e.kind == "extra" then add({ wdps = perMin * e.val * S / 60 * (ns.CTX.wdps + ns.CTX.ap / 14) }, 1)
-        elseif e.kind == "absorb" then add({ sta = perMin * e.val / 10 }, 1)
-        -- each proc takes val off every hit you take for its duration (counted like an absorb of that much)
-        elseif e.kind == "reduce" then add({ sta = perMin * e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur / 10 }, 1) end
+        elseif e.kind == "absorb" then add({ sta = prevented(perMin * e.val, scen) }, 1)
+        -- each proc takes val off every hit you take for its duration
+        elseif e.kind == "reduce" then add({ sta = prevented(perMin * e.val * hitsTakenPerMin(mode, scen) / 60 * e.dur, scen) }, 1) end
       end
     end
   end

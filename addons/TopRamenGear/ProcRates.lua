@@ -218,4 +218,7 @@ ns.PROC_RATES = {
   [13243] = { ppm = 0.5, src = "EV-0126" }, -- Argent Defender (when struck)
   [260205] = { ppm = 2.95, src = "EV-0131" }, -- Highborne Research Tablet
   [280032] = { chance = 0.15, src = "EV-0202" }, -- Bolt's Charged Eyeball
+  -- 1.28.10, from WoWSims Forever's spell data (spell 15594, origin 12 Dec 2026): "6% on each melee hit taken that
+  -- deals damage, the measured chance", with a 30 s internal cooldown
+  [11810] = { chance = 0.06, icd = 30, src = "WoWSims spell data" }, -- Force of Will
 }
