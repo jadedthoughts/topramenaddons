@@ -17,7 +17,7 @@ local STEPS = {
   { "Click |cffe0b04aStop|r when you're done.", "click Stop when done" },
   { "Click |cffe0b04aCombat log|r again so it says off.", "click Combat log (off)" },
   { "Type |cffe0b04a/reload|r (that saves the notes).", "type /reload" },
-  { "Analyze the log: the combat log file and these notes give the proc rates (soon one click in the Top Ramen launcher).", "analyze the log" },
+  { "In the Top Ramen launcher, click |cffe0b04aAnalyze procs|r on Top Ramen Procs, then |cffe0b04a/reload|r to see the results.", "Analyze procs in the launcher" },
 }
 local DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
 local ROW_H = 20
@@ -69,7 +69,7 @@ function ns.Refresh()
       local n, secs = ns.Totals(s)
       Wd.miniText:SetText(HX.green .. "Recording|r " .. n .. (n == 1 and " fight" or " fights") .. HX.dim .. " " .. ns.fmtTime(secs) .. "|r")
     else
-      Wd.miniText:SetText(HX.muted .. "Next:|r " .. STEPS[step][2])
+      Wd.miniText:SetText(STEPS[step] and (HX.muted .. "Next:|r " .. STEPS[step][2]) or (HX.green .. "Results ready|r" .. HX.dim .. " (+ to see them)|r"))
     end
     Wd.logBtn.label:SetText(log == nil and "Combat log" or log and "Combat log: on" or "Combat log: off")
     if log then Wd.logBtn:LockHighlight() else Wd.logBtn:UnlockHighlight() end
@@ -108,6 +108,19 @@ function ns.Refresh()
     local c = color or C.text
     r.left:SetTextColor(c[1], c[2], c[3])
     r:Show()
+  end
+  -- the launcher's results (Analyze procs), newest first in the list
+  local res = ns.Results()
+  if res then
+    add("Proc rates measured " .. date("%d %b %H:%M", res.at or 0) .. HX.dim .. "  (" .. (res.fights or 0) ..
+      " fights, " .. ns.fmtTime(res.combatSecs or 0) .. " in combat)|r", nil, C.gold)
+    if res.note then add(HX.dim .. "   " .. res.note .. "|r") end
+    for _, it in ipairs(res.items) do
+      add("   " .. (it.name or ("item " .. tostring(it.id))) .. "  " .. (it.early and HX.dim or HX.text) .. (it.text or "") .. "|r",
+        it.sim and (HX.dim .. "WoWSims " .. it.sim .. "|r") or nil)
+    end
+    if #res.items == 0 and not res.note then add(HX.dim .. "   No proc items in the analyzed fights.|r") end
+    add(" ")
   end
   add("Your gear with an effect that can proc", nil, C.gold)
   local items = ns.WornNow()

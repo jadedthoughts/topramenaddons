@@ -2,7 +2,7 @@
 ## Title: Top Ramen Procs
 ## Notes: /trp opens the proc recorder: it switches on the game's combat log file and notes which gear you wore and when, so how often each item really procs can be worked out outside the game (Forever doesn't let addons read the combat log). Helps Top Ramen Gear score proc items.
 ## Author: Top Ramen
-## Version: 0.6.0
+## Version: 0.7.0
 ## SavedVariables: TopRamenProcsDB, TopRamenLauncherDB
 ## OptionalDeps: TopRamenGear
 ## IconTexture: Interface\AddOns\TopRamenProcs\Media\trIcon
@@ -14,8 +14,10 @@
 ## X-TR-Color: 2dd4bf
 ## X-TR-Icon: Spell_Nature_LightningShield
 ## X-TR-Order: 7
+## X-TR-Keep: Results
 
 TRUI.lua
 Procs.lua
 Window.lua
+Results\Results.lua
 TRLauncher.lua

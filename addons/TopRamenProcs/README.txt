@@ -14,10 +14,10 @@ the next one):
 4. Click Stop when you're done.
 5. Click Combat log again so it says off.
 6. Type /reload (that saves the addon's notes).
-7. Work out the proc rates from Logs\WoWCombatLog-*.txt and the addon's notes
-   (WTF\Account\<account>\SavedVariables\TopRamenProcs.lua). For now that's done
-   with tools/procs_report.py in the Top Ramen repository; the Top Ramen launcher
-   will do it with one click.
+7. In the Top Ramen launcher, click Analyze procs on the Top Ramen Procs row. It reads
+   Logs\WoWCombatLog-*.txt and the addon's notes and saves the results in this addon's
+   Results folder. Type /reload in the game and the window shows the proc rates.
+   (tools/procs_report.py in the Top Ramen repository does the same from a command line.)
 
 The addon notes your gear (each item's effect text and weapon speed), when each fight
 starts and ends, and your spellbook, so your own abilities are never mistaken for procs.

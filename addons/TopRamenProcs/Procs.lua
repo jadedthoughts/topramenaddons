@@ -253,7 +253,7 @@ function ns.Stop()
   db().rec = false
   db().after = "stopped" -- for the steps: turn the log off, /reload, analyze
   say("stopped. " .. #s.fights .. " fights recorded." .. (logOn() ~= false and (" Turn the combat log off with the " .. GOLD .. "Combat log|r button (or /combatlog),") or "")
-    .. " then /reload (or log out) so the game saves the notes, and analyze the log.")
+    .. " then /reload (or log out) so the game saves the notes, and click Analyze procs in the Top Ramen launcher.")
 end
 
 function ns.Clear()
@@ -264,7 +264,13 @@ function ns.Clear()
 end
 
 -- the step you're on (the window's numbered steps):
--- 1 Combat log on, 2 Start, 3 fight, 4 Stop, 5 Combat log off, 6 /reload, 7 analyze the log
+-- 1 Combat log on, 2 Start, 3 fight, 4 Stop, 5 Combat log off, 6 /reload, 7 analyze in the launcher,
+-- 8 all done (the launcher's results are newer than the last recording)
+function ns.Results()
+  local r = TopRamenProcsResults
+  return type(r) == "table" and type(r.items) == "table" and r or nil
+end
+
 function ns.NextStep()
   local d = db()
   if not d then return 1 end
@@ -273,7 +279,11 @@ function ns.NextStep()
     local n = ns.Totals(s)
     return n == 0 and 3 or 4
   end
-  if d.after == "reloaded" then return 7 end
+  if d.after == "reloaded" then
+    local r, last = ns.Results(), 0
+    for _, x in ipairs(d.sessions or {}) do last = math.max(last, x.stop or x.start or 0) end
+    return (r and (r.at or 0) > last) and 8 or 7
+  end
   if d.after == "stopped" then return logOn() == false and 6 or 5 end
   return logOn() == true and 2 or 1
 end
@@ -313,7 +323,7 @@ function ns.Command(arg)
     if s then local n, secs = ns.Totals(s); say(n .. " fights, " .. ns.fmtTime(secs) .. " in combat so far.") end
   elseif arg == "help" or arg == "?" then
     say("/trp opens the window. /trp start and /trp stop record (they switch the game's combat log on and off).")
-    say("After stopping, /reload or log out so the notes are saved, then analyze the log. /trp status shows where you are.")
+    say("After stopping, /reload or log out so the notes are saved, then click Analyze procs in the Top Ramen launcher. /trp status shows where you are.")
   else
     say("unknown command. /trp help lists them.")
   end
