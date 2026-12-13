@@ -102,6 +102,11 @@
   .it { position:relative; }
   .it .hide { position:absolute; top:7px; right:0; }
   .files { color:var(--muted); font-size:12.5px; }
+  .guild .who { color:var(--dim); font-size:12px; margin-bottom:6px; }
+  .guild .ppl { display:grid; grid-template-columns:auto auto 1fr; gap:2px 12px; font-size:12px; color:var(--dim); margin-top:3px; }
+  .guild .ppl .me { color:var(--muted); }
+  .guild textarea { width:100%; box-sizing:border-box; min-height:110px; margin-top:8px; background:#0e0c09; color:var(--text);
+    border:1px solid var(--line); border-radius:6px; padding:8px; font:12px/1.45 Consolas, ui-monospace, monospace; resize:vertical; }
   .files p { margin:4px 0; }
   .rec { display:grid; grid-template-columns:1fr auto; gap:2px 14px; border-top:1px solid var(--line); padding:7px 0; }
   .rec .w { font-weight:600; }
@@ -200,6 +205,12 @@ function render() {
     if ($('before')) $('before').ontoggle = e => openBefore = e.target.open;
     if ($('hiddenList')) $('hiddenList').ontoggle = e => openHidden = e.target.open;
     if ($('delOther')) { $('delOther').disabled = busy; $('delOther').onclick = deleteOther; }
+    if ($('guildExport')) $('guildExport').onclick = () => { showExport = !showExport; copied = false; render(); };
+    if ($('guildCopy')) $('guildCopy').onclick = async () => {
+      const t = $('guildExportText');
+      try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); }
+      copied = true; render();
+    };
   }
   if ($('getLauncher')) $('getLauncher').onclick = () => api('openURL', { URL: s.launcherUrl });
   if ($('btnSelf')) { $('btnSelf').disabled = busy; $('btnSelf').onclick = selfUpdate; }
@@ -312,6 +323,7 @@ function procsHTML(r) {
       ${x.fights && !x.logged ? `<div class="warn">No combat log covers this one, so it adds nothing. Click Combat log in /trp before fighting (chat says "Combat being logged").</div>` : ''}</div>`;
   }
   h += '</div>';
+  if (r.guild) h += guildHTML(r.guild);
   // combat log files
   const f = r.logFiles || {};
   const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
@@ -327,6 +339,25 @@ function procsHTML(r) {
   if (delMsg) h += `<p>${esc(delMsg)}</p>`;
   return h + '</div>';
 }
+const CLASS = { DRUID:'Druid', WARRIOR:'Warrior', ROGUE:'Rogue', HUNTER:'Hunter', PALADIN:'Paladin', SHAMAN:'Shaman', MAGE:'Mage', WARLOCK:'Warlock', PRIEST:'Priest' };
+function guildHTML(g) {
+  const shared = g.members.filter(m => !m.self && !m.empty), waiting = g.members.filter(m => m.empty);
+  let h = `<div class="procs guild"><div class="head"><span class="t">Guild</span>${g.export ? '<button class="small" id="guildExport">Export for Gear</button>' : ''}</div>`;
+  h += `<div class="who">Pooled from you and ${shared.length} member${shared.length === 1 ? '' : 's'}: `
+    + g.members.filter(m => !m.empty).map(m => esc(m.name) + (m.class ? ` (${CLASS[m.class] || esc(m.class)})` : '') + (m.self ? ' (you)' : '')).join(', ') + '.'
+    + (waiting.length ? ` ${waiting.map(m => esc(m.name)).join(', ')} ${waiting.length === 1 ? 'shares but has' : 'share but have'} nothing measured yet.` : '')
+    + ` Counts are added up, so whoever fought more weighs more. Collect again in the game (/trp, Collect from guild), then /reload, to bring it up to date.</div>`;
+  for (const it of g.items) {
+    h += `<div class="it"><div class="nm">${esc(it.name)}${it.early ? ' <span class="pill missing" title="Fewer than 10 procs between you">early</span>' : ''}</div>
+      <div class="r${it.early ? ' early' : ''}">${esc(it.summary)} from ${it.procs} procs, ${it.people.length} ${it.people.length === 1 ? 'player' : 'players'}</div>
+      ${it.sim ? `<div class="d">WoWSims: ${esc(it.sim)}</div>` : ''}
+      <div class="ppl">${it.people.map(p => `<span class="${p.self ? 'me' : ''}">${esc(p.name)}${p.self ? ' (you)' : ''}</span><span>${p.procs} procs</span><span>${esc(p.summary)}</span>`).join('')}</div></div>`;
+  }
+  if (g.export) h += `<div id="guildExportBox" style="display:${showExport ? 'block' : 'none'}"><div class="d" style="margin-top:8px">These lines are for Top Ramen Gear's ProcRates.lua. Nothing changes in Gear until they go into a Gear release; lines starting with -- are early numbers left switched off.</div>
+    <textarea readonly id="guildExportText">${esc(g.export)}</textarea><button class="small" id="guildCopy">${copied ? 'Copied' : 'Copy'}</button></div>`;
+  return h + '</div>';
+}
+let showExport = false, copied = false;
 let openBefore = false, openHidden = false, delArmed = false, delMsg = '';
 
 async function hideItem(id, hide) {

@@ -604,8 +604,10 @@ type ProcItem struct {
 	High        float64       `json:"high,omitempty"`
 	Sim         string        `json:"sim,omitempty"` // WoWSims' measured rate, if Gear's table has one
 	Summary     string        `json:"summary"`
-	Current     bool          `json:"current"` // worn in your newest recording
-	Hidden      bool          `json:"hidden"`  // you hid it in the launcher
+	Exposure    float64       `json:"exposure,omitempty"` // procs expected at 1 PPM (for pooling PPMs)
+	ExpProcs    int           `json:"expProcs,omitempty"` // procs counted within that exposure
+	Current     bool          `json:"current"`            // worn in your newest recording
+	Hidden      bool          `json:"hidden"`             // you hid it in the launcher
 }
 type ProcUnmatched struct {
 	Name    string   `json:"name"`
@@ -638,6 +640,7 @@ type ProcReport struct {
 	ResultsFile string          `json:"resultsFile,omitempty"`
 	Recordings  []ProcRecording `json:"recordings"`
 	Logs2       ProcLogFiles    `json:"logFiles"`
+	Guild       *GuildReport    `json:"guild,omitempty"` // the guild master's pooled numbers
 }
 
 func (A *procAnalysis) owner(sp *pSpell) (int, string) {
@@ -815,12 +818,14 @@ func (A *procAnalysis) report(simRates map[int]string) ProcReport {
 			it.PPMBasis = fmt.Sprintf("per hit taken, attackers swinging every %.1f s", enemy)
 		case expectedPerPPM > 0 && formHits*2 >= r.MH:
 			it.PPM = float64(formProcs) / expectedPerPPM
+			it.Exposure, it.ExpProcs = expectedPerPPM, formProcs
 			it.Low, it.High = (float64(formProcs)-math.Sqrt(float64(formProcs))*1.96)/expectedPerPPM, (float64(formProcs)+math.Sqrt(float64(formProcs))*1.96)/expectedPerPPM
 			it.PPMBasis = "Cat/Bear Form white swings at the paw's speed"
 		case r.Kind == "any":
 			it.PPMBasis = "chance per melee hit"
 		case it.WeaponSpeed > 0 && it.PerHit > 0:
 			it.PPM = it.PerHit * 60 / it.WeaponSpeed
+			it.Exposure, it.ExpProcs = float64(hits)*it.WeaponSpeed/60, procs
 			if hits > 0 {
 				it.Low, it.High = (float64(procs)-sd)/float64(hits)*60/it.WeaponSpeed, (float64(procs)+sd)/float64(hits)*60/it.WeaponSpeed
 			}
@@ -982,7 +987,8 @@ func AnalyzeProcs(addons string, hidden map[int]bool) ProcReport {
 	// recordings the launcher already counted are kept, so Clear in the game loses nothing
 	sessions = keepRecordings(addons, sessions)
 	if len(sessions) == 0 {
-		return ProcReport{OK: true, Items: []ProcItem{}, Unmatched: []ProcUnmatched{}, Recordings: []ProcRecording{}, Missing: "No recordings yet. In the game: /trp, click Combat log, Start recording, fight, Stop, Combat log again, then /reload."}
+		return ProcReport{OK: true, Items: []ProcItem{}, Unmatched: []ProcUnmatched{}, Recordings: []ProcRecording{},
+			Guild: guildReport(addons, "", "", nil, gearSimRates(addons)), Missing: "No recordings yet. In the game: /trp, click Combat log, Start recording, fight, Stop, Combat log again, then /reload."}
 	}
 	sort.Slice(sessions, func(i, j int) bool { return sessions[i].Start < sessions[j].Start })
 	logs := procLogs(filepath.Join(forever, "Logs"), sessions)
@@ -1031,6 +1037,7 @@ func AnalyzeProcs(addons string, hidden map[int]bool) ProcReport {
 		rep.Items[i].Hidden = hidden[rep.Items[i].ID]
 	}
 	rep.Logs2 = archiveLogs(filepath.Join(forever, "Logs"), sessions)
+	rep.Guild = guildReport(addons, sessions[len(sessions)-1].Player, sessions[len(sessions)-1].Class, rep.Items, gearSimRates(addons))
 	return rep
 }
 
@@ -1069,6 +1076,22 @@ func writeProcResults(addons string, rep ProcReport) (string, error) {
 		fmt.Fprintf(&b, ", current = %t", it.Current)
 		if it.Cooldown != nil {
 			fmt.Fprintf(&b, ", icd = %d, perReadyHit = %.4f", it.Cooldown.Seconds, it.Cooldown.PerReadyHit)
+		}
+		b.WriteString(" },\n")
+	}
+	b.WriteString("  },\n")
+	// raw counts the addon can share with the guild master (all items, hidden ones too)
+	fmt.Fprintf(&b, "  enemy = %.2f,\n  share = {\n", rep.EnemySwing)
+	for _, it := range rep.Items {
+		fmt.Fprintf(&b, "    { id = %d, name = %s, kind = %s, secs = %d, hits = %d, procs = %d, x = %.2f, xp = %d", it.ID,
+			luaQ(it.Name), luaQ(it.Kind), int(it.Secs), it.Hits, it.Procs, it.Exposure, it.ExpProcs)
+		if it.Cooldown != nil {
+			fmt.Fprintf(&b, ", icd = %d, rh = %d", it.Cooldown.Seconds, it.Cooldown.ReadyHits)
+		}
+		for _, f := range it.Forms {
+			if f.Form == "cat" || f.Form == "bear" {
+				fmt.Fprintf(&b, ", %cw = %d, %cp = %d", f.Form[0], f.White, f.Form[0], f.Procs)
+			}
 		}
 		b.WriteString(" },\n")
 	}
