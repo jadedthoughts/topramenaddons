@@ -115,9 +115,19 @@ function ns.Refresh()
     add("Proc rates measured " .. date("%d %b %H:%M", res.at or 0) .. HX.dim .. "  (" .. (res.fights or 0) ..
       " fights, " .. ns.fmtTime(res.combatSecs or 0) .. " in combat)|r", nil, C.gold)
     if res.note then add(HX.dim .. "   " .. res.note .. "|r") end
+    -- what you wore in your newest recording; the rest are on the launcher's Proc Records tab
+    local others = {}
     for _, it in ipairs(res.items) do
-      add("   " .. (it.name or ("item " .. tostring(it.id))) .. "  " .. (it.early and HX.dim or HX.text) .. (it.text or "") .. "|r",
-        it.sim and (HX.dim .. "WoWSims " .. it.sim .. "|r") or nil)
+      local name = it.name or ("item " .. tostring(it.id))
+      if it.current or res.items[1].current == nil then
+        add("   " .. name .. "  " .. (it.early and HX.dim or HX.text) .. (it.text or "") .. "|r",
+          it.sim and (HX.dim .. "WoWSims " .. it.sim .. "|r") or nil)
+      else
+        others[#others + 1] = name
+      end
+    end
+    if #others > 0 then
+      add(HX.dim .. "   Also measured: " .. table.concat(others, ", ") .. " (see Proc Records in the launcher)|r")
     end
     if #res.items == 0 and not res.note then add(HX.dim .. "   No proc items in the analyzed fights.|r") end
     add(" ")
