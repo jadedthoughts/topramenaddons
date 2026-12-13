@@ -41,6 +41,8 @@ which piece to trade in, and "you have it" (listed first) when it's in your bags
 
 Set bonuses (1.31): an item of a set scores the bonus it would complete, counting the other pieces of that set
 you're wearing. So your worn set pieces carry their bonus, and an item that would break one loses against them.
+A piece also gets half of the next bonus it works toward, shared among the pieces still needed (1.32.1), so
+starting a set or adding to one isn't worth nothing.
 
 Relics (1.32): idols, librams and totems are scored. Their effects change one ability, so each one's worth is
 listed as the stats it equals for each spec: damage and threat relics simmed with WoWSims Forever, healer relics

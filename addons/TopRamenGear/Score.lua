@@ -711,20 +711,28 @@ function ns.SetPiecesWorn(set, exceptSlot, exceptLink)
   end
   return n
 end
+local SET_PROGRESS = 0.5 -- share of the next, not yet reachable bonus spread over the pieces it still needs (1.32.1)
 function ns.SetBonusGain(it, mode, scen)
   if not it or not it.set or not it.setBonus then return nil end
   local n = ns.SetPiecesWorn(it.set, it.s, it.link)
-  local lines = it.setBonus[n + 1]
-  if not lines then return nil end
   local out, any = {}, false
-  for _, text in ipairs(lines) do
-    local b = bonusStats(text)
-    for k, v in pairs(b.st) do out[k] = (out[k] or 0) + v; any = true end
-    if b.fx then
-      local ex = ns.EffectStats({ fx = b.fx }, mode, scen)
-      if ex then for k, v in pairs(ex) do out[k] = (out[k] or 0) + v; any = true end end
+  local function addBonus(lines, f)
+    for _, text in ipairs(lines) do
+      local b = bonusStats(text)
+      for k, v in pairs(b.st) do out[k] = (out[k] or 0) + v * f; any = true end
+      if b.fx then
+        local ex = ns.EffectStats({ fx = b.fx }, mode, scen)
+        if ex then for k, v in pairs(ex) do out[k] = (out[k] or 0) + v * f; any = true end end
+      end
     end
   end
+  -- the bonus this piece completes
+  if it.setBonus[n + 1] then addBonus(it.setBonus[n + 1], 1) end
+  -- 1.32.1: a step toward the next bonus. With n pieces worn elsewhere, the next bonus at t pieces needs t - n more;
+  -- this piece gets half of it shared among them, so starting a set (or adding to one) isn't worth nothing
+  local t
+  for c in pairs(it.setBonus) do if c > n + 1 and (not t or c < t) then t = c end end
+  if t then addBonus(it.setBonus[t], SET_PROGRESS / (t - n)) end
   return any and out or nil
 end
 
