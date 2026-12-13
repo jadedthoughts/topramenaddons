@@ -17,7 +17,7 @@ local STEPS = {
   { "Click |cffe0b04aStop|r when you're done.", "click Stop when done" },
   { "Click |cffe0b04aCombat log|r again so it says off.", "click Combat log (off)" },
   { "Type |cffe0b04a/reload|r (that saves the notes).", "type /reload" },
-  { "In the Top Ramen launcher, click |cffe0b04aAnalyze procs|r on Top Ramen Procs, then |cffe0b04a/reload|r to see the results.", "Analyze procs in the launcher" },
+  { "In the Top Ramen launcher, open the |cffe0b04aProc Records|r tab, then |cffe0b04a/reload|r here to see the results.", "open Proc Records in the launcher" },
 }
 local DONE = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
 local ROW_H = 20
@@ -63,6 +63,11 @@ function ns.Refresh()
   local rec = s ~= nil
   local log = ns.LogOn()
   Wd.toggle:SetText(rec and "Stop" or (mini() and "Start" or "Start recording"))
+  if Wd.share then
+    Wd.share:SetText("Share with guild: " .. (ns.Sharing() and (HX.green .. "On|r") or "Off"))
+    Wd.collect:SetShown(ns.IsGuildMaster())
+    Wd.collect:SetEnabled(not ns.Collecting())
+  end
   local step = ns.NextStep()
   if mini() then
     if rec then
@@ -109,7 +114,7 @@ function ns.Refresh()
     r.left:SetTextColor(c[1], c[2], c[3])
     r:Show()
   end
-  -- the launcher's results (Analyze procs), newest first in the list
+  -- the launcher's results (Proc Records), newest first in the list
   local res = ns.Results()
   if res then
     add("Proc rates measured " .. date("%d %b %H:%M", res.at or 0) .. HX.dim .. "  (" .. (res.fights or 0) ..
@@ -130,6 +135,24 @@ function ns.Refresh()
       add(HX.dim .. "   Also measured: " .. table.concat(others, ", ") .. " (see Proc Records in the launcher)|r")
     end
     if #res.items == 0 and not res.note then add(HX.dim .. "   No proc items in the analyzed fights.|r") end
+    add(" ")
+  end
+  -- the guild master: what's been collected
+  if ns.IsGuildMaster and ns.IsGuildMaster() then
+    local g, names, newest = ns.GuildData(), {}, 0
+    for name, e in pairs(g or {}) do
+      if not e.empty then names[#names + 1] = name end
+      newest = math.max(newest, e.at or 0)
+    end
+    table.sort(names)
+    add("Guild proc data" .. HX.dim .. (ns.Collecting() and "  (listening for answers...)" or "") .. "|r", nil, C.gold)
+    if #names == 0 then
+      add(HX.dim .. "   None collected yet. Members turn on Share with guild; then click Collect from guild.|r")
+    else
+      add("   " .. #names .. (#names == 1 and " member: " or " members: ") .. table.concat(names, ", "),
+        HX.dim .. "last " .. date("%d %b %H:%M", newest) .. "|r")
+      add(HX.dim .. "   /reload, then open Proc Records in the Top Ramen launcher to see them pooled.|r")
+    end
     add(" ")
   end
   add("Your gear with an effect that can proc", nil, C.gold)
@@ -283,7 +306,17 @@ local function build()
 
   local foot = UI.Text(frame, "GameFontHighlightSmall", C.muted)
   foot:SetPoint("BOTTOMLEFT", 14, 12)
-  foot:SetText("/trp start, /trp stop, /trp status, /trp help")
+  foot:SetText("/trp help for commands")
+
+  -- guild: every member can opt in to sharing; the guild master collects
+  Wd.share = UI.Button(frame, 170, 22, "Share with guild: Off", function()
+    ns.SetSharing(not ns.Sharing()); ns.Refresh()
+  end)
+  Wd.share:SetPoint("BOTTOMRIGHT", -30, 7)
+  tip(Wd.share, "Share with guild", "Lets your guild master collect your measured proc counts (for each item: hits, procs and time worn; nothing else) to help Top Ramen Gear's scoring. Only answers your guild's guild master, and never from inside an instance or during combat.")
+  Wd.collect = UI.Button(frame, 140, 22, "Collect from guild", function() ns.Collect() end)
+  Wd.collect:SetPoint("RIGHT", Wd.share, "LEFT", -8, 0)
+  tip(Wd.collect, "Collect from guild", "Guild master only: asks every online member who shares for their proc counts. Works outside instances and out of combat. Then /reload and open Proc Records in the Top Ramen launcher.")
 
   frame = frameParent
   Wd.grip = UI.Grip(frame, function() if not InCombatLockdown() then ns.Refresh() end end)

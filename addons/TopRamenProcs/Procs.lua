@@ -253,7 +253,7 @@ function ns.Stop()
   db().rec = false
   db().after = "stopped" -- for the steps: turn the log off, /reload, analyze
   say("stopped. " .. #s.fights .. " fights recorded." .. (logOn() ~= false and (" Turn the combat log off with the " .. GOLD .. "Combat log|r button (or /combatlog),") or "")
-    .. " then /reload (or log out) so the game saves the notes, and click Analyze procs in the Top Ramen launcher.")
+    .. " then /reload (or log out) so the game saves the notes, and open Proc Records in the Top Ramen launcher.")
 end
 
 function ns.Clear()
@@ -323,7 +323,14 @@ function ns.Command(arg)
     if s then local n, secs = ns.Totals(s); say(n .. " fights, " .. ns.fmtTime(secs) .. " in combat so far.") end
   elseif arg == "help" or arg == "?" then
     say("/trp opens the window. /trp start and /trp stop record (they switch the game's combat log on and off).")
-    say("After stopping, /reload or log out so the notes are saved, then click Analyze procs in the Top Ramen launcher. /trp status shows where you are.")
+    say("After stopping, /reload or log out so the notes are saved, then open Proc Records in the Top Ramen launcher. /trp status shows where you are.")
+    say("/trp share on (or off) lets your guild master collect your measured proc counts. Guild masters: /trp collect.")
+  elseif arg == "share on" or arg == "share" then
+    ns.SetSharing(true)
+  elseif arg == "share off" then
+    ns.SetSharing(false)
+  elseif arg == "collect" then
+    ns.Collect()
   else
     say("unknown command. /trp help lists them.")
   end
