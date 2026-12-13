@@ -38,6 +38,18 @@
       "sha256": "9bef5d8eb8e7c400a378807722af21c80d7a12751f82f1bde043c64189f613fb"
     },
     {
+      "folder": "TopRamenProcs",
+      "title": "Top Ramen Procs",
+      "version": "0.7.2",
+      "notes": "/trp opens the proc recorder: it switches on the game's combat log file and notes which gear you wore and when, so how often each item really procs can be worked out outside the game (Forever doesn't let addons read the combat log). Helps Top Ramen Gear score proc items.",
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenProcs-0.7.2.zip",
+      "size": 68651,
+      "sha256": "eec8c6f08770411bb9e41de70c60592464749010e728e17e21adc417df3ff9a6",
+      "keep": [
+        "Results"
+      ]
+    },
+    {
       "folder": "TopRamenThunderCats",
       "title": "Top Ramen ThunderCats",
       "version": "1.2.1",
@@ -59,27 +71,6 @@
       "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenACA-0.7.0.zip",
       "size": 104216,
       "sha256": "9f8666659d22180975aaca286fd0eec69f92de311cc586c22a78daaaf478f2bc"
-    },
-    {
-      "folder": "TopRamenMap",
-      "title": "Top Ramen Map",
-      "version": "0.13.1",
-      "notes": "/trmap opens a big live minimap and a whole-dungeon overview with boss pins and routes. /trmap help for options.",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenMap-0.13.1.zip",
-      "size": 105176,
-      "sha256": "08548f95aef0529827d286f7e149899b0cc827b1a88a9c1396d94e0e4dce3bb7"
-    },
-    {
-      "folder": "TopRamenProcs",
-      "title": "Top Ramen Procs",
-      "version": "0.7.2",
-      "notes": "/trp opens the proc recorder: it switches on the game's combat log file and notes which gear you wore and when, so how often each item really procs can be worked out outside the game (Forever doesn't let addons read the combat log). Helps Top Ramen Gear score proc items.",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenProcs-0.7.2.zip",
-      "size": 68651,
-      "sha256": "eec8c6f08770411bb9e41de70c60592464749010e728e17e21adc417df3ff9a6",
-      "keep": [
-        "Results"
-      ]
     }
   ],
   "launcher": {
