@@ -89,6 +89,7 @@ var webFS embed.FS
 type Config struct {
 	AddOnsPath string `json:"addonsPath"`
 	ShowTest   bool   `json:"showTest"`
+	ProcHidden []int  `json:"procHidden,omitempty"` // proc items hidden on the Proc Records tab
 }
 
 type ManifestAddon struct {
@@ -501,12 +502,16 @@ func (a *App) routes() http.Handler {
 		}
 		a.mu.Lock()
 		addons := a.cfg.AddOnsPath
+		hidden := map[int]bool{}
+		for _, id := range a.cfg.ProcHidden {
+			hidden[id] = true
+		}
 		a.mu.Unlock()
 		if !isAddOnsDir(addons) {
 			writeJSON(w, ProcReport{Error: "Pick your WoW Forever AddOns folder first."})
 			return
 		}
-		rep := AnalyzeProcs(addons)
+		rep := AnalyzeProcs(addons, hidden)
 		if rep.OK {
 			if p, err := writeProcResults(addons, rep); err != nil {
 				rep.Error = "The results were worked out, but couldn't be saved for the game: " + err.Error()
@@ -515,6 +520,50 @@ func (a *App) routes() http.Handler {
 			}
 		}
 		writeJSON(w, rep)
+	})
+	mux.HandleFunc("/api/procsHide", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		var body struct {
+			ID   int  `json:"id"`
+			Hide bool `json:"hide"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		a.mu.Lock()
+		var keep []int
+		for _, id := range a.cfg.ProcHidden {
+			if id != body.ID {
+				keep = append(keep, id)
+			}
+		}
+		if body.Hide && body.ID != 0 {
+			keep = append(keep, body.ID)
+		}
+		a.cfg.ProcHidden = keep
+		a.saveConfig()
+		a.mu.Unlock()
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("/api/procsDeleteOther", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" {
+			http.Error(w, "POST only", 405)
+			return
+		}
+		a.mu.Lock()
+		addons := a.cfg.AddOnsPath
+		a.mu.Unlock()
+		if !isAddOnsDir(addons) {
+			writeJSON(w, map[string]any{"ok": false, "error": "Pick your WoW Forever AddOns folder first."})
+			return
+		}
+		n, bytes, err := deleteOtherLogs(addons)
+		if err != nil {
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "deleted": n, "bytes": bytes})
 	})
 	mux.HandleFunc("/api/selfUpdate", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" {

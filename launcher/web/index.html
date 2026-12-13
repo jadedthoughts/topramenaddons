@@ -92,6 +92,17 @@
   .procs .head .t { flex:1; font-weight:600; color:var(--gold); font-size:15px; }
   .procs .sum { color:var(--muted); font-size:12.5px; margin-bottom:8px; }
   .procs .empty { padding:14px 0; }
+  .procs h3 { margin:12px 0 4px; font-size:13px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.6px; }
+  .procs details { border-top:1px solid var(--line); padding-top:7px; margin-top:4px; }
+  .procs summary { cursor:pointer; color:var(--muted); font-size:13px; font-weight:600; }
+  .procs summary:hover { color:var(--text); }
+  .old { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:baseline; padding:5px 0; border-bottom:1px solid rgba(58,49,34,.5); font-size:12.5px; }
+  .old .nm { font-weight:600; }
+  .old .r { color:var(--muted); }
+  .it { position:relative; }
+  .it .hide { position:absolute; top:7px; right:0; }
+  .files { color:var(--muted); font-size:12.5px; }
+  .files p { margin:4px 0; }
   .rec { display:grid; grid-template-columns:1fr auto; gap:2px 14px; border-top:1px solid var(--line); padding:7px 0; }
   .rec .w { font-weight:600; }
   .rec .w .tag { color:#2dd4bf; border-color:#1f6b60; background:#0f2a27; }
@@ -184,6 +195,11 @@ function render() {
   if (tab === 'procs') {
     $('procsView').innerHTML = procs ? procsHTML(procs) : '<div class="empty"><span class="spin"></span>Reading your recordings and combat logs…</div>';
     if ($('procsAgain')) { $('procsAgain').disabled = busy; $('procsAgain').onclick = analyzeProcs; }
+    $('procsView').querySelectorAll('[data-hide]').forEach(b => { b.disabled = busy; b.onclick = () => hideItem(+b.dataset.hide, true); });
+    $('procsView').querySelectorAll('[data-unhide]').forEach(b => { b.disabled = busy; b.onclick = () => hideItem(+b.dataset.unhide, false); });
+    if ($('before')) $('before').ontoggle = e => openBefore = e.target.open;
+    if ($('hiddenList')) $('hiddenList').ontoggle = e => openHidden = e.target.open;
+    if ($('delOther')) { $('delOther').disabled = busy; $('delOther').onclick = deleteOther; }
   }
   if ($('getLauncher')) $('getLauncher').onclick = () => api('openURL', { URL: s.launcherUrl });
   if ($('btnSelf')) { $('btnSelf').disabled = busy; $('btnSelf').onclick = selfUpdate; }
@@ -260,16 +276,26 @@ function procsHTML(r) {
     + (r.logs && r.logs.length ? `, from ${r.logs.length} combat log file${r.logs.length === 1 ? '' : 's'}` : '') + '.'
     + (r.resultsFile ? ' Also in the game: type <b>/reload</b> and open <b>/trp</b>.' : '') + '</div>';
   if (r.missing) h += `<div class="notice info" style="margin:0 0 6px">${esc(r.missing)}</div>`;
-  for (const it of r.items || []) {
+  const vis = (r.items || []).filter(it => !it.hidden);
+  const now = vis.filter(it => it.current), before = vis.filter(it => !it.current), hid = (r.items || []).filter(it => it.hidden);
+  if (vis.length || hid.length) h += '<h3>Wearing now</h3>';
+  if (!now.length && (vis.length || hid.length)) h += '<div class="d" style="padding:4px 0 8px">None of the proc gear you wore in your newest recording has been measured yet.</div>';
+  for (const it of now) {
     const d = [`${it.procs} procs in ${mins(it.secs)} worn, ${it.hits} ${esc(it.hitWord)}`];
     for (const f of it.forms || []) if (f.form !== 'none' && (f.white || f.procs))
       d.push(`${f.form === 'cat' ? 'Cat' : 'Bear'} Form: ${f.procs} procs on ${f.white} white swings`);
     if (it.sim) d.push(`WoWSims: ${esc(it.sim)}`);
-    h += `<div class="it"><div class="nm">${esc(it.name)}${it.early ? ' <span class="pill missing" title="Fewer than 10 procs: record more fights for a firmer number">early</span>' : ''}</div>
+    h += `<div class="it"><button class="link hide" data-hide="${it.id}" title="Hide this item here and in the game">Hide</button>
+      <div class="nm">${esc(it.name)}${it.early ? ' <span class="pill missing" title="Fewer than 10 procs: record more fights for a firmer number">early</span>' : ''}</div>
       <div class="r${it.early ? ' early' : ''}">${esc(it.summary)}</div>
       <div class="d">${d.map(x => `<span>${x}</span>`).join('')}</div>
       ${it.effect ? `<div class="d">${esc(it.effect)}</div>` : ''}</div>`;
   }
+  const line = (it, btn) => `<div class="old"><span class="nm">${esc(it.name)}</span><span class="r">${esc(it.summary)}</span>${btn}</div>`;
+  if (before.length) h += `<details${openBefore ? ' open' : ''} id="before"><summary>Measured before (${before.length})</summary>`
+    + before.map(it => line(it, `<button class="link" data-hide="${it.id}" title="Hide this item">Hide</button>`)).join('') + '</details>';
+  if (hid.length) h += `<details${openHidden ? ' open' : ''} id="hiddenList"><summary>Hidden (${hid.length})</summary>`
+    + hid.map(it => line(it, `<button class="link" data-unhide="${it.id}">Show</button>`)).join('') + '</details>';
   const loose = (r.unmatched || []).filter(u => !u.notGear);
   if (loose.length) h += `<div class="loose">Procs not tied to one item yet (swap one of the possible items between fights to tell them apart): `
     + loose.map(u => `${esc(u.name)} (${u.procs}${u.couldBe && u.couldBe.length ? ', ' + esc(u.couldBe.join(' or ')) : ''})`).join('; ') + '</div>';
@@ -285,7 +311,38 @@ function procsHTML(r) {
       <div class="g">${x.gear.length ? 'Proc gear: ' + x.gear.map(esc).join(', ') : 'No proc gear worn'}</div>
       ${x.fights && !x.logged ? `<div class="warn">No combat log covers this one, so it adds nothing. Click Combat log in /trp before fighting (chat says "Combat being logged").</div>` : ''}</div>`;
   }
+  h += '</div>';
+  // combat log files
+  const f = r.logFiles || {};
+  const mb = b => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' MB';
+  h += `<div class="procs files"><div class="head"><span class="t">Combat logs</span></div>`;
+  if (f.archived && f.archived.length) h += `<p>Just zipped ${f.archived.length} finished log${f.archived.length === 1 ? '' : 's'} into Logs\\Archive.</p>`;
+  h += f.archiveFiles
+    ? `<p>${f.archiveFiles} log${f.archiveFiles === 1 ? '' : 's'} zipped in Logs\\Archive (${mb(f.archiveBytes)}). They're read along with new logs, so nothing counted is lost, and Clear in the game is safe: the launcher keeps every recording it has read.</p>`
+    : `<p>Finished logs are zipped into Logs\\Archive (about a fifteenth of the size) and still read from there.</p>`;
+  if (f.waiting) h += `<p>${f.waiting} log${f.waiting === 1 ? ' is' : 's are'} still in use or just finished; ${f.waiting === 1 ? "it's" : "they're"} zipped once the game has left ${f.waiting === 1 ? 'it' : 'them'} alone for half an hour.</p>`;
+  for (const e of f.archiveErrors || []) h += `<p style="color:var(--orange)">Couldn't zip ${esc(e)}</p>`;
+  if (f.other) h += `<p>${f.other} other combat log${f.other === 1 ? '' : 's'} (${mb(f.otherBytes)}) ${f.other === 1 ? 'has' : 'have'} none of your recorded fights.
+    <button class="small" id="delOther">${delArmed ? 'Click again to delete' : 'Delete ' + (f.other === 1 ? 'it' : 'them')}</button></p>`;
+  if (delMsg) h += `<p>${esc(delMsg)}</p>`;
   return h + '</div>';
+}
+let openBefore = false, openHidden = false, delArmed = false, delMsg = '';
+
+async function hideItem(id, hide) {
+  for (const it of procs.items || []) if (it.id === id) it.hidden = hide;
+  render();
+  try { await api('procsHide', { id, hide }); } catch (e) {}
+  analyzeProcs(); // rewrites the game's results without it
+}
+async function deleteOther() {
+  if (!delArmed) { delArmed = true; render(); setTimeout(() => { if (delArmed) { delArmed = false; render(); } }, 4000); return; }
+  delArmed = false;
+  try {
+    const r = await api('procsDeleteOther', {});
+    delMsg = r.ok ? `Deleted ${r.deleted} log${r.deleted === 1 ? '' : 's'} (${(r.bytes / 1048576).toFixed(0)} MB).` : r.error;
+  } catch (e) { delMsg = 'Something went wrong: ' + e.message; }
+  analyzeProcs();
 }
 
 function showTab(t) {

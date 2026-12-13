@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -101,5 +102,35 @@ func TestProcsServe(t *testing.T) {
 	go (&http.Server{Handler: a.routes()}).Serve(ln)
 	select {
 	case <-time.After(90 * time.Second):
+	}
+}
+
+// PROCS_FLOW=dir: a _forever_ copy; analyze (archives), analyze again from the zips, "Clear" the game's notes,
+// analyze again, delete the other logs.
+func TestProcsFlow(t *testing.T) {
+	root := os.Getenv("PROCS_FLOW")
+	if root == "" {
+		t.Skip()
+	}
+	addons := root + "/Interface/AddOns"
+	sum := func(label string, r ProcReport) {
+		t.Logf("%s: ok=%v rec=%d fights=%d logs=%v", label, r.OK, len(r.Recordings), r.Fights, r.Logs)
+		for _, it := range r.Items {
+			t.Logf("   %s cur=%v hid=%v | %s", it.Name, it.Current, it.Hidden, it.Summary)
+		}
+		t.Logf("   files: %+v", r.Logs2)
+	}
+	r1 := AnalyzeProcs(addons, nil)
+	sum("first", r1)
+	r2 := AnalyzeProcs(addons, map[int]bool{11810: true})
+	sum("from zips, Force of Will hidden", r2)
+	notes, _ := filepath.Glob(root + "/WTF/Account/*/SavedVariables/TopRamenProcs.lua")
+	os.WriteFile(notes[0], []byte("TopRamenProcsDB = {\n[\"ver\"] = 3,\n[\"sessions\"] = {\n},\n}\n"), 0o644)
+	r3 := AnalyzeProcs(addons, nil)
+	sum("after Clear in the game", r3)
+	n, b, err := deleteOtherLogs(addons)
+	t.Logf("deleted other: %d files %d bytes %v", n, b, err)
+	if r1.Items[0].Procs != r2.Items[0].Procs || r1.Items[0].Procs != r3.Items[0].Procs {
+		t.Fatal("counts changed")
 	}
 }

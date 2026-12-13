@@ -311,11 +311,11 @@ func analyseProcs(logs []string, sessions []pSession) *procAnalysis {
 	}
 	swingLast := map[string]float64{}
 	for _, path := range logs {
-		fh, err := os.Open(path)
+		fh, err := openLog(path)
 		if err != nil {
 			continue
 		}
-		A.logsRead = append(A.logsRead, filepath.Base(path))
+		A.logsRead = append(A.logsRead, strings.TrimSuffix(filepath.Base(path), ".zip"))
 		form := ""
 		sc := bufio.NewScanner(fh)
 		sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
@@ -604,6 +604,8 @@ type ProcItem struct {
 	High        float64       `json:"high,omitempty"`
 	Sim         string        `json:"sim,omitempty"` // WoWSims' measured rate, if Gear's table has one
 	Summary     string        `json:"summary"`
+	Current     bool          `json:"current"` // worn in your newest recording
+	Hidden      bool          `json:"hidden"`  // you hid it in the launcher
 }
 type ProcUnmatched struct {
 	Name    string   `json:"name"`
@@ -635,6 +637,7 @@ type ProcReport struct {
 	Unmatched   []ProcUnmatched `json:"unmatched"`
 	ResultsFile string          `json:"resultsFile,omitempty"`
 	Recordings  []ProcRecording `json:"recordings"`
+	Logs2       ProcLogFiles    `json:"logFiles"`
 }
 
 func (A *procAnalysis) owner(sp *pSpell) (int, string) {
@@ -921,40 +924,12 @@ func foreverDir(addons string) string {
 
 var logName = regexp.MustCompile(`^WoWCombatLog(?:-(\d{2})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2}))?\.txt$`)
 
-// procLogs: the combat logs whose time could overlap a recording (name = when it started, file time = when
-// it was last written).
+// procLogs: the combat logs (in Logs and zipped in Logs\Archive) whose time could overlap a recording.
 func procLogs(dir string, sessions []pSession) []string {
-	ents, _ := os.ReadDir(dir)
 	var out []string
-	for _, e := range ents {
-		m := logName.FindStringSubmatch(e.Name())
-		if m == nil {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		end := float64(info.ModTime().Unix())
-		start := 0.0
-		if m[1] != "" {
-			mo, _ := strconv.Atoi(m[1])
-			d, _ := strconv.Atoi(m[2])
-			y, _ := strconv.Atoi(m[3])
-			h, _ := strconv.Atoi(m[4])
-			mi, _ := strconv.Atoi(m[5])
-			s, _ := strconv.Atoi(m[6])
-			start = float64(time.Date(2000+y, time.Month(mo), d, h, mi, s, 0, time.Local).Unix())
-		}
-		for _, ss := range sessions {
-			stop := ss.Stop
-			if stop == 0 {
-				stop = math.Inf(1)
-			}
-			if start-60 <= stop && end+60 >= ss.Start {
-				out = append(out, filepath.Join(dir, e.Name()))
-				break
-			}
+	for _, l := range listLogs(dir) {
+		if len(l.overlaps(sessions)) > 0 {
+			out = append(out, l.Path)
 		}
 	}
 	sort.Strings(out)
@@ -992,7 +967,7 @@ func gearSimRates(addons string) map[int]string {
 }
 
 // AnalyzeProcs does the whole job for the AddOns folder the launcher uses.
-func AnalyzeProcs(addons string) ProcReport {
+func AnalyzeProcs(addons string, hidden map[int]bool) ProcReport {
 	forever := foreverDir(addons)
 	accounts, _ := filepath.Glob(filepath.Join(forever, "WTF", "Account", "*", "SavedVariables", "TopRamenProcs.lua"))
 	var sessions []pSession
@@ -1004,6 +979,8 @@ func AnalyzeProcs(addons string) ProcReport {
 		}
 		sessions = append(sessions, s...)
 	}
+	// recordings the launcher already counted are kept, so Clear in the game loses nothing
+	sessions = keepRecordings(addons, sessions)
 	if len(sessions) == 0 {
 		return ProcReport{OK: true, Items: []ProcItem{}, Unmatched: []ProcUnmatched{}, Recordings: []ProcRecording{}, Missing: "No recordings yet. In the game: /trp, click Combat log, Start recording, fight, Stop, Combat log again, then /reload."}
 	}
@@ -1040,6 +1017,20 @@ func AnalyzeProcs(addons string) ProcReport {
 	} else if len(rep.Items) == 0 {
 		rep.Missing = "The combat logs don't cover any recorded fight with proc gear yet."
 	}
+	// what you wore last: the last gear set of the newest recording
+	now := map[int]bool{}
+	if last := sessions[len(sessions)-1]; len(last.Gear) > 0 {
+		for _, it := range last.Gear[len(last.Gear)-1].Items {
+			if it.FX != "" {
+				now[it.ID] = true
+			}
+		}
+	}
+	for i := range rep.Items {
+		rep.Items[i].Current = now[rep.Items[i].ID]
+		rep.Items[i].Hidden = hidden[rep.Items[i].ID]
+	}
+	rep.Logs2 = archiveLogs(filepath.Join(forever, "Logs"), sessions)
 	return rep
 }
 
@@ -1067,11 +1058,15 @@ func writeProcResults(addons string, rep ProcReport) (string, error) {
 	}
 	b.WriteString("  items = {\n")
 	for _, it := range rep.Items {
+		if it.Hidden {
+			continue
+		}
 		fmt.Fprintf(&b, "    { id = %d, name = %s, procs = %d, secs = %d, early = %t, ppm = %.3f, perHit = %.4f,\n      text = %s",
 			it.ID, luaQ(it.Name), it.Procs, int(it.Secs), it.Early, it.PPM, it.PerHit, luaQ(it.Summary))
 		if it.Sim != "" {
 			fmt.Fprintf(&b, ", sim = %s", luaQ(it.Sim))
 		}
+		fmt.Fprintf(&b, ", current = %t", it.Current)
 		if it.Cooldown != nil {
 			fmt.Fprintf(&b, ", icd = %d, perReadyHit = %.4f", it.Cooldown.Seconds, it.Cooldown.PerReadyHit)
 		}
