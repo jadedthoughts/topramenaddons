@@ -393,7 +393,7 @@ function ns.ItemStats(link)
     end
   end
   local fx, pending = {}, false
-  local setName, setBonus
+  local setName, setBonus, setMax
   local lines = ns.tooltipLines("link", link) or {}
   -- 1.25.0: bind type and profession requirements ("Requires Engineering (250)"), for crafted items
   local bop, reqProf, reqSkill, unique, classes
@@ -424,8 +424,8 @@ function ns.ItemStats(link)
     -- the game fills in "Chance on hit: / Equip: / Use:" text a moment after the rest of the tooltip
     if l:find("retrieving") or l:match("^chance on hit:%s*$") or l:match("^equip:%s*$") or l:match("^use:%s*$") then pending = true end
     -- 1.31.0: the set this item belongs to ("Feralheart Raiment (2/8)") and its bonuses ("(2) Set: +8 All Resistances.")
-    local sn = line:match("^(.-) %(%d+/%d+%)$")
-    if sn and not setName and not l:find("^requires") then setName = sn end
+    local sn, sm = line:match("^(.-) %(%d+/(%d+)%)$")
+    if sn and not setName and not l:find("^requires") then setName, setMax = sn, tonumber(sm) end
     local sc, sb = line:match("^%((%d+)%) [Ss]et ?: (.+)$")
     if sc then
       setBonus = setBonus or {}
@@ -445,7 +445,7 @@ function ns.ItemStats(link)
   local id = tonumber(link:match("item:(%d+)"))
   -- 1.32.0: a relic in Relics.lua is valued from there only (its tooltip line changes one ability, it isn't stats)
   if slot == "relic" and ns.RELICS and ns.RELICS[id] then st, fx = {}, {} end
-  local it = { id = id, link = link, name = name, spd = spd, bop = bop, reqProf = reqProf, reqSkill = reqSkill, unique = unique, classes = classes, set = setBonus and setName or nil, setBonus = setBonus, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
+  local it = { id = id, link = link, name = name, spd = spd, bop = bop, reqProf = reqProf, reqSkill = reqSkill, unique = unique, classes = classes, set = setBonus and setName or nil, setBonus = setBonus, setMax = setMax, q = quality, rl = reqLevel or 0, s = slot, st = st, fx = (#fx > 0) and fx or nil,
                loc = equipLoc, cls = classID, sub = subclassID }
   -- weapons and anything with an effect line get read again shortly, in case part of the text was still loading;
   -- after that the result is kept
@@ -711,29 +711,51 @@ function ns.SetPiecesWorn(set, exceptSlot, exceptLink)
   end
   return n
 end
-local SET_PROGRESS = 0.5 -- share of the next, not yet reachable bonus spread over the pieces it still needs (1.32.1)
-function ns.SetBonusGain(it, mode, scen)
-  if not it or not it.set or not it.setBonus then return nil end
-  local n = ns.SetPiecesWorn(it.set, it.s, it.link)
-  local out, any = {}, false
-  local function addBonus(lines, f)
-    for _, text in ipairs(lines) do
-      local b = bonusStats(text)
-      for k, v in pairs(b.st) do out[k] = (out[k] or 0) + v * f; any = true end
-      if b.fx then
-        local ex = ns.EffectStats({ fx = b.fx }, mode, scen)
-        if ex then for k, v in pairs(ex) do out[k] = (out[k] or 0) + v * f; any = true end end
-      end
+-- 1.33.0: an item's score counts a set bonus only when wearing it would complete one now (no credit for
+-- future pieces); its tooltip and Hunt List row say so ("completes set bonus" / "breaks set bonus").
+local function bonusPart(lines, mode, scen, out)
+  local any = false
+  for _, text in ipairs(lines) do
+    local b = bonusStats(text)
+    for k, v in pairs(b.st) do out[k] = (out[k] or 0) + v; any = true end
+    if b.fx then
+      local ex = ns.EffectStats({ fx = b.fx }, mode, scen)
+      if ex then for k, v in pairs(ex) do out[k] = (out[k] or 0) + v; any = true end end
     end
   end
-  -- the bonus this piece completes
-  if it.setBonus[n + 1] then addBonus(it.setBonus[n + 1], 1) end
-  -- 1.32.1: a step toward the next bonus. With n pieces worn elsewhere, the next bonus at t pieces needs t - n more;
-  -- this piece gets half of it shared among them, so starting a set (or adding to one) isn't worth nothing
-  local t
-  for c in pairs(it.setBonus) do if c > n + 1 and (not t or c < t) then t = c end end
-  if t then addBonus(it.setBonus[t], SET_PROGRESS / (t - n)) end
-  return any and out or nil
+  return any
+end
+function ns.SetBonusGain(it, mode, scen)
+  if not it or not it.set or not it.setBonus or it.noSet then return nil end
+  local lines = it.setBonus[ns.SetPiecesWorn(it.set, it.s, it.link) + 1]
+  if not lines then return nil end
+  local out = {}
+  return bonusPart(lines, mode, scen, out) and out or nil
+end
+
+-- What wearing `it` in place of `olds` does to set bonuses, for the tooltip and the Hunt List:
+-- { { kind = "completes" | "breaks" | "next", set = name, at = pieces, worn = n, max = m, text = bonus text }, ... }
+function ns.SetInfo(it, olds)
+  local out = {}
+  if it and it.set and it.setBonus then
+    local n = ns.SetPiecesWorn(it.set, it.s, it.link)
+    local c = it.setBonus[n + 1]
+    if c then
+      out[#out + 1] = { kind = "completes", set = it.set, at = n + 1, worn = n, max = it.setMax, text = c[1] }
+    else
+      local t
+      for k in pairs(it.setBonus) do if k > n + 1 and (not t or k < t) then t = k end end
+      if t then out[#out + 1] = { kind = "next", set = it.set, at = t, worn = n, max = it.setMax, text = it.setBonus[t][1] } end
+    end
+  end
+  for _, o in ipairs(olds or {}) do
+    if o and o.set and o.setBonus and o.set ~= (it and it.set) then
+      local n = ns.SetPiecesWorn(o.set, o.s, o.link)
+      local b = o.setBonus[n + 1]
+      if b then out[#out + 1] = { kind = "breaks", set = o.set, at = n + 1, worn = n + 1, max = o.setMax, text = b[1] } end
+    end
+  end
+  return #out > 0 and out or nil
 end
 
 ---------------------------------------------------------------------------

@@ -39,10 +39,10 @@ Tier 0.5 (1.31): with Dungeons ticked, the list also has the Tier 0.5 pieces (Fe
 "trade-in": bought from Deliana in Ironforge or Mokvar in Orgrimmar for your Tier 0 piece of that slot. It says
 which piece to trade in, and "you have it" (listed first) when it's in your bags, bank or worn.
 
-Set bonuses (1.31): an item of a set scores the bonus it would complete, counting the other pieces of that set
-you're wearing. So your worn set pieces carry their bonus, and an item that would break one loses against them.
-A piece also gets half of the next bonus it works toward, shared among the pieces still needed (1.32.1), so
-starting a set or adding to one isn't worth nothing.
+Set bonuses (1.33): an item's score counts a set bonus only when wearing it would complete one now, or lose one
+you have (replacing a worn set piece). The tooltip says so in a Set line: green "completes ... counted above", red
+"breaks ... counted above", or grey "at N pieces: ... not counted" for the next bonus a piece works toward. Hunt
+List rows say "completes set bonus" or "breaks set bonus" when it's in their number.
 
 Relics (1.32): idols, librams and totems are scored. Their effects change one ability, so each one's worth is
 listed as the stats it equals for each spec: damage and threat relics simmed with WoWSims Forever, healer relics

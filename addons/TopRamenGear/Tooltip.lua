@@ -129,6 +129,49 @@ local function plan(it, mode)
   return best
 end
 
+-- what the item would replace, for the set bonus notes (1.33.0)
+function ns.PlanOld(it, mode)
+  local p = plan(it, mode)
+  return p and p.old or nil
+end
+
+-- 1.33.0: one line per set bonus the item would complete or break (both counted in the numbers above), or the
+-- next one it works toward (not counted)
+local function short(txt)
+  txt = (txt or ""):gsub("%.$", "")
+  if #txt > 60 then txt = txt:sub(1, 57) .. "..." end
+  return txt
+end
+function ns.SetLines(it, mode)
+  local info = ns.SetInfo(it, ns.PlanOld(it, mode))
+  if not info then return nil end
+  local out = {}
+  for _, x in ipairs(info) do
+    if x.kind == "completes" then
+      out[#out + 1] = GREEN .. "Set: completes " .. x.set .. " (" .. x.at .. "): " .. short(x.text) .. " · counted above|r"
+    elseif x.kind == "breaks" then
+      out[#out + 1] = RED .. "Set: breaks " .. x.set .. " (" .. x.at .. "): " .. short(x.text) .. " · counted above|r"
+    else
+      out[#out + 1] = GREY .. "Set: " .. x.set .. " " .. x.worn .. (x.max and ("/" .. x.max) or "") .. " worn · at " ..
+        x.at .. ": " .. short(x.text) .. " · not counted|r"
+    end
+  end
+  return out
+end
+-- a short tag for list rows ("completes set bonus" / "breaks set bonus"), nil when neither
+function ns.SetTag(it, mode)
+  local info = ns.SetInfo(it, ns.PlanOld(it, mode))
+  if not info then return nil end
+  local done, broke
+  for _, x in ipairs(info) do
+    if x.kind == "completes" then done = x elseif x.kind == "breaks" then broke = x end
+  end
+  if broke and done then return "|cffd9a040swaps set bonus: completes " .. done.set .. " (" .. done.at .. "), breaks " .. broke.set .. " (" .. broke.at .. ")|r" end
+  if broke then return RED .. "breaks set bonus: " .. broke.set .. " (" .. broke.at .. ")|r" end
+  if done then return GREEN .. "completes set bonus: " .. done.set .. " (" .. done.at .. ")|r" end
+  return nil
+end
+
 local function gain(it, mode, scen)
   local p, why = plan(it, mode)
   if not p then return nil, why end
@@ -179,6 +222,10 @@ function ns.TooltipLines(link)
     end
   end
   if #out == 1 then return nil end
+  local firstMode
+  for _, sp in ipairs(ns.ClassSpecs()) do if db[sp.show] then firstMode = sp.key; break end end
+  local sl = firstMode and ns.SetLines(it, firstMode)
+  if sl then for _, l in ipairs(sl) do out[#out + 1] = l end end
   local lvl = ns.Level()
   if lvl and (it.rl or 0) > lvl then out[#out + 1] = GREY .. "(you can wear it at level " .. it.rl .. ")|r" end
   if note then out[#out + 1] = GREY .. "(" .. note .. ")|r" end

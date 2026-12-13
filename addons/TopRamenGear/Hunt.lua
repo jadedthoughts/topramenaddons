@@ -66,7 +66,7 @@ end
 --   second half: scoring them (a little each frame, so the game stays smooth)
 ---------------------------------------------------------------------------
 local BUDGET = 3      -- ms of each frame while scoring
-local LIST_VERSION = 13 -- lists made by an older Gear are marked out of date (2: unique rings/trinkets fixed; 13: Tier 0.5 trade-ins)
+local LIST_VERSION = 14 -- lists made by an older Gear are marked out of date (2: unique rings/trinkets fixed; 13: Tier 0.5 trade-ins; 14: set bonus tags)
 local LOAD_MAX = 60   -- seconds to wait for items at most
 local STALL = 6       -- keep waiting while items still arrive; give up after this long with none (1.26.12: was 12)
 local scan = nil      -- { mode, phase = "load"/"score", done, total, co, ... } while scanning
@@ -178,7 +178,7 @@ local function scoreAll(mode, lo, hi, cands)
   local function add(it, g1, src)
     local e = byName[it.name]
     if not e then
-      e = { it = keep(it), g1 = g1, srcs = {}, later = (it.rl or 0) > lvl }
+      e = { it = keep(it), g1 = g1, srcs = {}, later = (it.rl or 0) > lvl, setTag = ns.SetTag and ns.SetTag(it, mode) or nil }
       if mode == "bear" and ns.db.showBear3 then e.g3 = ns.JobGain(it, mode, 3) end
       byName[it.name] = e
     end
@@ -651,7 +651,10 @@ function ns.RenderHunt()
         for _, a in ipairs(also) do if a == k then dup = true end end
         if not dup and k ~= SHORT[s1.kind] then also[#also + 1] = k end
       end
-      r.also:SetText(#also > 0 and ("also: " .. table.concat(also, ", ")) or "")
+      local alsoText = #also > 0 and ("also: " .. table.concat(also, ", ")) or ""
+      -- 1.33.0: say when the number includes completing or breaking a set bonus
+      if e.setTag then alsoText = e.setTag .. (alsoText ~= "" and (HX.dim .. " · |r" .. alsoText) or "") end
+      r.also:SetText(alsoText)
       local t = fmt(e.g1)
       if mode == "bear" and ns.db.showBear3 and e.g3 then t = t .. HX.dim .. " · 3t |r" .. fmt(e.g3) end
       r.gain:SetText(t)
