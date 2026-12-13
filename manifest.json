@@ -90,9 +90,9 @@
     "sha256": "f8a919950de1b506220c7035f9ed3d91152390144de5405465bef87d69adf8c9"
   },
   "launcherMac": {
-    "version": "1.15.0",
+    "version": "1.16.0",
     "url": "https://github.com/jadedthoughts/topramenaddons/raw/main/releases/TopRamenLauncher-mac.zip",
     "path": "releases/TopRamenLauncher-mac.zip",
-    "sha256": "12d5eb2be161d01509d9c4defe188dbd8309922e8ffcda69f3ca45f2db0ab1fb"
+    "sha256": "7bbbdd720a3b88cbc86d2a99fa6bd3835880640076c34049f4f96420a2d75977"
   }
 }
