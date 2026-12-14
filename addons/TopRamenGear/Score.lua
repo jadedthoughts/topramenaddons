@@ -507,7 +507,7 @@ local CAST_TIME = 2.0                     -- a caster's or healer's average cast
 
 local function cdFromText(d)
   -- the tooltip says "(10 Min Cooldown)": match without caring about capitals (1.27.3)
-  d = (d or ""):lower()
+  d = (d or ""):lower():gsub("[|/]4([^:;]*):([^;]*);", "%2") -- 1.33.3: "(6 /4min:mins; cooldown)"
   -- 1.29.0: two parts, "(1 Min, 30 Sec Cooldown)" (Talisman of Ephemeral Power) was read as the 3 min default
   local a, b = d:match("%((%d+) min, (%d+) sec cooldown%)")
   if a then return tonumber(a) * 60 + tonumber(b) end

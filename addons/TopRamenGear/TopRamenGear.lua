@@ -30,6 +30,9 @@ local function clean(s)
   if not s then return "" end
   s = tostring(s)
   s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
+  -- 1.33.3: the client's singular/plural code, "(6 |4Min:Mins; Cooldown)": keep the plural word (it was turned into
+  -- "/4min:min;", and the cooldown wasn't read)
+  s = s:gsub("|4([^:;|]*):([^;|]*);", "%2")
   s = s:gsub("|", "/"):gsub("[%^~\r\n]", " ")
   return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
