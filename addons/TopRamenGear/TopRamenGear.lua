@@ -367,7 +367,7 @@ local function journalExport()
 end
 
 local frame
-local function showExport(text)
+local function showExport(text, titleText)
   if not frame then
     frame = CreateFrame("Frame", "TopRamenExportFrame", UIParent, "BackdropTemplate")
     frame:SetSize(640, 440)
@@ -387,7 +387,7 @@ local function showExport(text)
 
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("TOP", 0, -18)
-    title:SetText("Top Ramen gear export: press Ctrl+C, then paste it into the app")
+    frame.title = title
 
     local scroll = CreateFrame("ScrollFrame", "TopRamenExportScroll", frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 22, -44)
@@ -410,11 +410,15 @@ local function showExport(text)
 
     tinsert(UISpecialFrames, "TopRamenExportFrame")
   end
+  frame.title:SetText(titleText or "Top Ramen gear export: press Ctrl+C, then paste it into the app")
   frame.edit:SetText(text)
   frame:Show()
   frame.edit:SetFocus()
   frame.edit:HighlightText()
 end
+
+-- 1.33.2: the same copy window for other reports (/trg worn)
+ns.ShowCopy = showExport
 
 SLASH_TOPRAMEN1 = "/topramengear"
 SLASH_TOPRAMEN2 = "/topramen"

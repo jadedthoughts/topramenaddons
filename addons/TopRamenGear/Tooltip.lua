@@ -62,6 +62,69 @@ local function gear()
   return equipped
 end
 ns.Gear = gear
+
+-- 1.33.2: /trg worn: what Gear read from each worn item and what it scores, as plain text to copy (for sharing a
+-- question about a score: paste it into Discord)
+local SLOTNAMES = { "Head", "Neck", "Shoulder", "Shirt", "Chest", "Waist", "Legs", "Feet", "Wrist", "Hands",
+  "Ring 1", "Ring 2", "Trinket 1", "Trinket 2", "Back", "Main hand", "Off hand", "Ranged/relic" }
+local function kv(t)
+  local keys = {}
+  for k in pairs(t or {}) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local out = {}
+  for _, k in ipairs(keys) do
+    local v = t[k]
+    out[#out + 1] = k .. "=" .. (type(v) == "number" and (math.floor(v * 100 + 0.5) / 100) or tostring(v))
+  end
+  return table.concat(out, " ")
+end
+function ns.WornReport()
+  readEquipped()
+  local db = ns.db or {}
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  local ver = get and get("TopRamenGear", "Version") or "?"
+  local mode = ns.CurrentMode()
+  local modes = {}
+  for _, sp in ipairs(ns.ClassSpecs()) do if sp.key == mode or db[sp.show] then modes[#modes + 1] = sp.key end end
+  local L = {}
+  L[#L + 1] = "Top Ramen Gear " .. ver .. " worn report · " .. (ns.PlayerClass() or "?") .. " level " .. (ns.Level() or "?") ..
+    (date and (" · " .. date("%Y-%m-%d %H:%M")) or "")
+  L[#L + 1] = "spec " .. ns.ModeName(mode) .. " (" .. mode .. ") · caps " .. tostring(db.capTarget) .. " · tank focus " ..
+    tostring(db.bearFocus or 0) .. " · hybrid cat " .. tostring(db.hybridCat or 50) .. "% · talents " ..
+    ((db.useTalents ~= false) and "on" or "off")
+  local lv = ns.Live
+  L[#L + 1] = "live: armor " .. tostring(lv and lv.armor) .. " · item armor " .. tostring(lv and lv.itemArmor) .. " · health " ..
+    tostring(lv and lv.health) .. " · bear form " .. tostring(lv and lv.inBear) .. " · AP " .. tostring(ns.CTX and ns.CTX.ap) ..
+    " · crit per agi " .. tostring(ns.agiPct)
+  for slot = 1, 18 do
+    local link = GetInventoryItemLink("player", slot)
+    if link and slot ~= 4 then
+      local id = tonumber(link:match("item:(%d+)")) or 0
+      local name = link:match("%[(.-)%]") or "?"
+      local it = equipped[slot]
+      if not it then
+        L[#L + 1] = SLOTNAMES[slot] .. ": " .. name .. " [" .. id .. "] NOT READ (not loaded yet)"
+      else
+        local sc = {}
+        for _, m in ipairs(modes) do
+          local ok, v = pcall(ns.Score, { it }, m, nil, 1)
+          sc[#sc + 1] = m .. " " .. (ok and string.format("%.1f", v or 0) or "error")
+        end
+        local flags = (it.pending and " PENDING" or "") .. (it.provisional and " PROVISIONAL" or "")
+        L[#L + 1] = SLOTNAMES[slot] .. ": " .. name .. " [" .. id .. "]" .. flags .. " · " .. table.concat(sc, ", ")
+        L[#L + 1] = "  stats: " .. kv(it.st) .. (it.spd and (" · speed " .. it.spd) or "")
+        for _, f in ipairs(it.fx or {}) do L[#L + 1] = "  effect (" .. tostring(f[1]) .. "): " .. tostring(f[2]) end
+        if it.set then
+          L[#L + 1] = "  set: " .. it.set .. " · other pieces worn " .. ns.SetPiecesWorn(it.set, it.s, it.link) ..
+            (it.setMax and ("/" .. it.setMax) or "")
+        end
+        local rv = ns.RELICS and ns.RELICS[id]
+        if rv then L[#L + 1] = "  relic value: " .. (rv[mode] and kv(rv[mode]) or "none for this spec") end
+      end
+    end
+  end
+  return table.concat(L, "\n")
+end
 function ns.MarkGearDirty() equippedDirty = true; if ns.HybridDirty then ns.HybridDirty() end end
 
 -- stat totals of everything worn except the given slots (for hit/expertise/defense caps)
@@ -299,6 +362,7 @@ function ns.Command(msg)
     say("/trg rolltest party [item link] - send a test roll your whole group sees")
     say("/trg why [item link or crafted item name] - how the Hunt List scan sees one item")
     say("/trg missing - the items the last Hunt List scan never got")
+    say("/trg worn - what Gear read from each worn item and its score, in a box to copy and share")
     say("/trg hitcap <percent> - your own hit cap (now " .. ns.CapValue("capHit") .. "%; sets caps to Custom)")
     return true
   elseif cmd == "usetalents" then
@@ -369,6 +433,9 @@ function ns.Command(msg)
     return true
   elseif cmd == "rolltest" then
     if ns.RollTest then ns.RollTest(ns.rawSlash or msg) end
+    return true
+  elseif cmd == "worn" then
+    if ns.ShowCopy then ns.ShowCopy(ns.WornReport(), "What Gear read from your worn gear: press Ctrl+C, then paste it (Discord)") end
     return true
   elseif cmd == "missing" then
     if ns.HuntMissing then ns.HuntMissing() end
