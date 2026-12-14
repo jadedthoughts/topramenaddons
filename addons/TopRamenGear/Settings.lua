@@ -438,7 +438,7 @@ function ns.BuildSettings(p)
   -- 1.25.0: crafted items (the Crafted tab, and crafted items in the Hunt List)
   check(c3, "showCrafted", "Show crafted items (the Crafted tab and the Hunt List)", 14, -148,
     function() if ns.CraftedSettingChanged then ns.CraftedSettingChanged() end end)
-  local rc = check(c3, "rollCompare", "Party loot window: compare loot rolls with party members who have Top Ramen Gear", 14, -120,
+  local rc = check(c3, "rollCompare", "Party loot window (unfinished: other players' scores don't show yet)", 14, -120,
     function() if ns.RefreshRolls then ns.RefreshRolls() end end)
   local rt = UI.Button(c3, 70, 22, "Test", function() if ns.RollTest then ns.RollTest() end end,
     "Shows the party loot window with an item from your bags, so you can see it and drag it where you want it. Same as /trg rolltest.")

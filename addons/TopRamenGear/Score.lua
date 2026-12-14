@@ -66,7 +66,7 @@ local DEFAULTS = {
   capTarget = "auto", -- hit and expertise caps for: auto (my level until 60, then raid), level, dungeon, raid, custom
   useTalents = true,   -- apply your talents to the scores
   dgWithinDefault = false, dgWithinLevels = 5, dgShowAllDefault = false, dgMineDefault = true, -- Dungeons tab filters at login
-  rollCompare = true,  -- party loot roll window
+  rollCompare = false, -- party loot roll window (1.33.1: off by default until other players' scores show)
   subDaggers = true,   -- Subtlety: a main hand that isn't a dagger counts its weapon DPS at 70%
 }
 
@@ -215,6 +215,9 @@ function ns.InitDB()
     end
     db.weightsVersion = 12
   end
+  -- 1.33.1: the party loot window is off until it shows other players' scores; turned off once for everyone
+  -- (it was on by default), and stays as you set it after that
+  if not db.rollOff1331 then db.rollCompare = false; db.rollOff1331 = true end
   ns.db = db
   return db
 end
