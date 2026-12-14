@@ -1,7 +1,7 @@
 -- Top Ramen Explorer: confirmed trigger spots on WoW Forever's maps.
 -- KNOWN[zone name][area name] = { x, y, note }   (x, y on the 0-100 map scale)
 -- Every spot here was confirmed in game: it's where the area was discovered.
--- (413 spots: 395 from the author's own play, 18 confirmed by another player.)
+-- (412 spots: 394 from the author's own play, 18 confirmed by another player.)
 -- Spots you discover yourself are saved automatically (account-wide) and win over these;
 -- Import adds spots from other players.
 local _, ns = ...
@@ -55,7 +55,6 @@ ns.KNOWN = {
     ["Haldarr Encampment"] = { 24.0, 60.5 },
     ["Lake Mennar"] = { 33.7, 81.7 },
     ["Legash Encampment"] = { 47.5, 20.0 },
-    ["Legashi Encampment"] = { 47.5, 20.0 },
     ["Ravencrest Monument"] = { 66.7, 88.4 },
     ["Ruins of Eldarath"] = { 30.3, 57.3 },
     ["Southridge Beach"] = { 48.8, 71.1 },
