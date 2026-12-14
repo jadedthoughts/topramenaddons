@@ -13,11 +13,11 @@
     {
       "folder": "TopRamenExplorer",
       "title": "Top Ramen Explorer",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "notes": "/tre finds the spots you still need for the Adventure > Explorer achievements and guides you there. /tre help for options.",
-      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenExplorer-1.4.0.zip",
-      "size": 98371,
-      "sha256": "d14a1faca6c4f6fc077ccb7ee8d8ddd0b754364b2f3d734cef4f6699bb5cc61c"
+      "url": "https://raw.githubusercontent.com/jadedthoughts/topramenaddons/main/releases/TopRamenExplorer-1.4.1.zip",
+      "size": 99139,
+      "sha256": "75a305b1ebdb17df61a1e37e458779da84c1c4113a7f48709cefb48c44f59b9e"
     },
     {
       "folder": "TopRamenFarm",
