@@ -1069,6 +1069,51 @@ function ns.AllGuildCodes()
   for _, k in ipairs(keys) do lines[#lines + 1] = db.guildCodes[k] end
   return table.concat(lines, "\n"), #lines
 end
+-- auction prices from my last scan, for the directory's shopping list:
+--   TRP1;<faction>;<last scan time>;<itemID>=<copper each>[/<days old>],...   (200 items a line)
+--   TRV1;<itemID>=<vendor copper each>,...                                    (vendor-sold reagents)
+-- prices older than 30 days are left out; "/days" only when an item wasn't seen for 2 days or more
+ns.PRICE_LINE = 200
+function ns.PriceLines()
+  local P = ns.Prices
+  if not P or not P.forEach then return {}, 0 end
+  local at = P.lastScanAt and P.lastScanAt()
+  if not at then return {}, 0 end
+  local _, faction = UnitFactionGroup("player")
+  local now, ids, items = time(), {}, {}
+  P.forEach(function(id, e)
+    if type(id) == "number" and e and (e.p or 0) > 0 then
+      local days = math.floor((now - (e.t or now)) / 86400)
+      if days <= 30 then ids[#ids + 1] = id; items[id] = days >= 2 and (e.p .. "/" .. days) or tostring(e.p) end
+    end
+  end)
+  table.sort(ids)
+  local lines, head, part = {}, "TRP1;" .. (faction or "") .. ";" .. at .. ";", {}
+  for _, id in ipairs(ids) do
+    part[#part + 1] = id .. "=" .. items[id]
+    if #part >= ns.PRICE_LINE then lines[#lines + 1] = head .. table.concat(part, ","); part = {} end
+  end
+  if #part > 0 then lines[#lines + 1] = head .. table.concat(part, ",") end
+  -- vendor prices: the built-in list of vendor-sold reagents, then what my vendors showed
+  local vend, vids, d = {}, {}, {}
+  for id, v in pairs(VENDOR_LIST_PRICE or {}) do d[id] = v end
+  for id, v in pairs((ns.db and ns.db().vendor) or {}) do d[id] = v end
+  for id, v in pairs(d) do if type(id) == "number" and type(v) == "number" and v > 0 then vids[#vids + 1] = id end end
+  table.sort(vids)
+  for _, id in ipairs(vids) do
+    vend[#vend + 1] = id .. "=" .. d[id]
+    if #vend >= ns.PRICE_LINE then lines[#lines + 1] = "TRV1;" .. table.concat(vend, ","); vend = {} end
+  end
+  if #vend > 0 then lines[#lines + 1] = "TRV1;" .. table.concat(vend, ",") end
+  return lines, #ids, at
+end
+function ns.ShowPrices()
+  if not (ns.CanCollect and ns.CanCollect()) then say("only the Guild Master can copy prices for the directory."); return end
+  local lines, n, at = ns.PriceLines()
+  if n == 0 then say("no auction prices yet: open the auction house and run a scan first."); return end
+  showWindow(("Auction prices for %d items from your scan on %s: press Ctrl+C to copy"):format(n, date("%m/%d %I:%M %p", at)), table.concat(lines, "\n"))
+end
+
 -- the guild's Top Ramen Professions Directory: addons can't open a browser, so show the link ready to copy
 ns.DIRECTORY_URL = "https://topramen-crafting.netlify.app/"
 function ns.ShowDirectoryLink()
@@ -1078,7 +1123,12 @@ end
 function ns.ShowAllGuildCodes()
   local text, n = ns.AllGuildCodes()
   if n == 0 then say("no codes yet: click Collect recipes first."); return end
-  showWindow(("%d profession codes from the guild: press Ctrl+C to copy, then paste them to whoever updates the directory"):format(n), text)
+  -- my auction prices ride along, for the directory's shopping list totals
+  local lines, np, at = {}, 0, nil
+  if ns.CanCollect and ns.CanCollect() then lines, np, at = ns.PriceLines() end -- the Guild Master's prices only
+  local extra = ""
+  if np > 0 then text = text .. "\n" .. table.concat(lines, "\n"); extra = (", plus prices for %d items from your %s scan"):format(np, date("%m/%d %I:%M %p", at)) end
+  showWindow(("%d profession codes from the guild%s: press Ctrl+C to copy, then paste them to whoever updates the directory"):format(n, extra), text)
 end
 
 ---------------------------------------------------------------------------
@@ -1597,6 +1647,9 @@ local function craftCommand(msg)
       say("recorded: " .. name .. " (" .. c .. " recipes, read at skill " .. tostring(p.scannedRank) .. ")"); n = n + 1
     end
     if n == 0 then say("no professions recorded yet") end
+    return true
+  elseif cmd == "prices" then
+    ns.ShowPrices()
     return true
   elseif cmd == "guildcheck" then
     -- what this addon would send when the Guild Master collects recipes
