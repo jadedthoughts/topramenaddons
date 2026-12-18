@@ -90,7 +90,16 @@ function ns.ParseTalentText(text)
       end
     end
   end
-  -- extra critical strike damage on abilities makes crit worth more (about half your damage is from abilities)
+  -- 1.33.4: share of each caster spec's damage from the spells a crit-damage talent names (estimates, not simmed).
+-- Specs not listed get the full bonus.
+local SPELL_SHARES = {
+  { word = "destruction spells", label = "Destruction spells", share = { affl = 0.5, demo = 0.85, destro = 1 } },
+  { word = "frost spells", label = "Frost spells", share = { arcane = 0, fire = 0, frost = 1 } },
+  { word = "fire spells", label = "Fire spells", share = { arcane = 0, fire = 1, frost = 0 } },
+  { word = "arcane spells", label = "Arcane spells", share = { arcane = 1, fire = 0, frost = 0 } },
+}
+
+-- extra critical strike damage on abilities makes crit worth more (about half your damage is from abilities)
   local cd
   for sentence in low:gmatch("[^%.]+") do
     local part, v = sentence:match("(critical strike damage bonus[^%%]-by (%d+)%%)")
@@ -111,7 +120,13 @@ function ns.ParseTalentText(text)
     -- spell crit damage (Vengeance, Shadowform, Elemental Fury, Ruin...): +100% to a 50% bonus doubles what
     -- spell crit is worth, for the class's caster specs
     elseif v and (part:find("spell") or sentence:find("spells")) and not part:find("melee") and not sentence:find("heal") then
-      effects[#effects + 1] = { forms = { caster = true }, stat = "scrit", pct = tonumber(v), critDmgSpell = tonumber(v) }
+      -- 1.33.4: a talent that names one school or tree ("your Destruction spells", "your Frost spells") only
+      -- helps the share of each spec's damage from those spells (estimates: DoTs and drains don't crit)
+      local share, label
+      for _, sh in ipairs(SPELL_SHARES) do
+        if sentence:find(sh.word) then share, label = sh.share, sh.label; break end
+      end
+      effects[#effects + 1] = { forms = { caster = true }, stat = "scrit", pct = tonumber(v), critDmgSpell = tonumber(v), share = share, shareLabel = label }
     -- crit healing (Holy Power): healers
     elseif v and sentence:find("heal") then
       effects[#effects + 1] = { forms = { healer = true }, stat = "scrit", pct = tonumber(v) / 2, critDmgSpell = tonumber(v) }
@@ -193,7 +208,8 @@ local function apply(mods, e)
   if #targets == 0 then for _, sp in ipairs(ns.ClassSpecs()) do targets[#targets + 1] = sp.key end end
   for _, m in ipairs(targets) do
     mods[m] = mods[m] or {}
-    mods[m][e.stat] = (mods[m][e.stat] or 0) + e.pct / 100
+    local share = e.share and e.share[m] or 1
+    mods[m][e.stat] = (mods[m][e.stat] or 0) + e.pct * share / 100
   end
 end
 
@@ -302,7 +318,15 @@ local function describe(e)
   if e.forms.cat then forms[#forms + 1] = "Cat" end
   if e.forms.balance and not e.critDmgSpell then forms[#forms + 1] = "Balance" end
   local names = { sta = "Stamina", str = "Strength", agi = "Agility", int = "Intellect", spi = "Spirit", armor = "Armor from items" }
-  if e.critDmgSpell then return "+" .. e.critDmgSpell .. "% spell crit damage (spell crit worth +" .. e.pct .. "% for Balance)" end
+  if e.critDmgSpell and e.share then
+    local parts = {}
+    for _, sp in ipairs(ns.ClassSpecs()) do
+      local f = e.share[sp.key] or 1
+      if f > 0 then parts[#parts + 1] = sp.name .. " +" .. math.floor(e.pct * f + 0.5) .. "%" end
+    end
+    return "+" .. e.critDmgSpell .. "% crit damage for " .. e.shareLabel .. " (spell crit worth " .. table.concat(parts, ", ") .. ")"
+  end
+  if e.critDmgSpell then return "+" .. e.critDmgSpell .. "% spell crit damage (spell crit worth +" .. e.pct .. "%)" end
   if e.critDmg then return "+" .. e.critDmg .. "% crit damage (crit rating worth +" .. e.pct .. "%)" end
   return "+" .. e.pct .. "% " .. (names[e.stat] or e.stat) .. (#forms > 0 and (" (" .. table.concat(forms, ", ") .. ")") or "")
 end
